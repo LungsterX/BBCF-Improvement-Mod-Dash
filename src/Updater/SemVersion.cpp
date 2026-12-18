@@ -57,6 +57,26 @@ namespace Updater
 		while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back())))
 			trimmed.pop_back();
 
+		// "v8.9.3+1.0" or "v8.9.3 + 1.0": the part after "+" is the Dash Button version, exactly
+		// two numbers. It is split off first so the base part is read as before.
+		int dashMajor = 0;
+		int dashMinor = 0;
+		const size_t plus = trimmed.find('+');
+		if (plus != std::string::npos)
+		{
+			std::string dash = trimmed.substr(plus + 1);
+			trimmed = trimmed.substr(0, plus);
+			while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back())))
+				trimmed.pop_back();
+			while (!dash.empty() && std::isspace(static_cast<unsigned char>(dash.front())))
+				dash.erase(dash.begin());
+			const size_t dot = dash.find('.');
+			if (dot == std::string::npos
+				|| !ParsePart(dash.substr(0, dot), dashMajor)
+				|| !ParsePart(dash.substr(dot + 1), dashMinor))
+				return false;
+		}
+
 		if (trimmed.empty())
 			return false;
 
@@ -99,6 +119,10 @@ namespace Updater
 		outVersion.minor = parts[1];
 		outVersion.patch = parts.size() > 2 ? parts[2] : 0;
 		outVersion.build = parts.size() > 3 ? parts[3] : 0;
+		outVersion.dashMajor = dashMajor;
+		outVersion.dashMinor = dashMinor;
+		if (plus != std::string::npos)
+			outVersion.normalized += "+" + std::to_string(dashMajor) + "." + std::to_string(dashMinor);
 		return true;
 	}
 
@@ -114,6 +138,12 @@ namespace Updater
 			if (leftParts[i] > rightParts[i])
 				return 1;
 		}
+
+		// Same base version: the Dash Button version decides (8.9.3+1.1 is newer than 8.9.3+1.0).
+		if (lhs.dashMajor != rhs.dashMajor)
+			return lhs.dashMajor < rhs.dashMajor ? -1 : 1;
+		if (lhs.dashMinor != rhs.dashMinor)
+			return lhs.dashMinor < rhs.dashMinor ? -1 : 1;
 
 		return 0;
 	}

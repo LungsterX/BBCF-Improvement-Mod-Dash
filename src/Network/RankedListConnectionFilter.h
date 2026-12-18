@@ -62,6 +62,38 @@ enum RankedListSortMode_
 	RankedListSortMode_COUNT,
 };
 
+// Sort order for the player room list (Network > Player Match > Search), the
+// same in-place mechanism with its own settings. Values persist in
+// settings.ini as PlayerRoomListSortMode; keep the window's labels in this
+// order.
+enum PlayerRoomListSortMode_
+{
+	PlayerRoomListSortMode_Default = 0,
+	PlayerRoomListSortMode_BestConnection,  // game-measured RTT asc
+	PlayerRoomListSortMode_WorstConnection,
+	PlayerRoomListSortMode_MostPlayers,     // current members desc
+	PlayerRoomListSortMode_FewestPlayers,
+	PlayerRoomListSortMode_LargestRoom,     // member limit desc
+	PlayerRoomListSortMode_SmallestRoom,
+	PlayerRoomListSortMode_NameAZ,          // room name, host name when it has none
+	PlayerRoomListSortMode_NameZA,
+	PlayerRoomListSortMode_COUNT,
+};
+
+// Which of the game's two lobby lists a delivered list belongs to. Both are
+// the same list struct, node class, walker and widget layout
+// (docs/Decompilation/Lobby_F_MatchmakingUI.md); only one exists at a time.
+// The ranked list keeps everything it always had (reachability probing,
+// join tracking, stale/broken rooms); the player room list only gets the
+// sort and the Delay/requirement hides - nothing that opens P2P sessions or
+// judges a join, which is what broke player rooms before (463a430).
+enum class RoomListKind
+{
+	None,
+	Ranked,
+	PlayerRooms,
+};
+
 // Gated behind Settings::settingsIni.enableRankedListConnectionFilter.
 class RoomMemberEntry; // Game/Room/RoomMemberEntry.h; only pointers are used here
 
@@ -70,7 +102,9 @@ class RankedListConnectionFilter
 public:
 	static RankedListConnectionFilter& GetInstance();
 
-	void MarkUnreachable(uint64_t steamId, const char* reason);
+	// closeSession=false keeps the P2P session to the peer open - for when we
+	// are still inside that peer's room.
+	void MarkUnreachable(uint64_t steamId, const char* reason, bool closeSession = true);
 
 	// Called from SteamMatchmakingWrapper::RequestLobbyList with the async call
 	// handle - arms the proxy for the game's imminent RegisterCallResult.
@@ -154,6 +188,7 @@ public:
 		RoomClosed,       // Steam says the lobby no longer exists (join would fail response=2)
 		RoomFull,         // lobby already has 2+ members (join would fail response=4)
 		RoomBroken,       // join succeeded but the host's game never engaged (zombie room)
+		RoomStuck,        // host's game refused the join as full while its Steam lobby had a free slot
 	};
 	struct HiddenPeerInfo
 	{
@@ -163,9 +198,14 @@ public:
 		uint8_t netColor = 0xFF;    // entry+0x74, the row's native square icon color; 0xFF = unknown
 		int rank = -1;              // internalRankLevel (visible level - 1); -1 = unknown
 		int delayDigit = -1;        // 0-4 Delay/connection tag; -1 = unresolved
+		int members = -1;           // player rooms: current members; -1 = not a room / unknown
+		int memberMax = -1;         // player rooms: member limit
 	};
 	void GetHiddenPeers(std::vector<HiddenPeerInfo>* outPeers) const;
 	void RestorePeer(uint64_t steamId);
+	// The host of the lobby being joined answered with a 0x34 refusal (LobbyFixes reads it
+	// off the wire). Judged when the game then leaves the lobby.
+	void OnHostRefusedJoin(uint64_t hostSteamId, int reason);
 	void RestoreAllPeers();
 	void GetLastListCounts(size_t* outShown, size_t* outHidden) const;
 
@@ -175,6 +215,10 @@ public:
 	// cadence. A short grace period debounces the brief moment the game rebuilds
 	// the array between refreshes.
 	bool IsLobbyListLikelyOpen();
+	// Per-list version of the above for the two config windows.
+	bool IsListOpen(RoomListKind kind);
+	// The list the hidden peers / counts above belong to.
+	RoomListKind GetCurrentListKind() const { return m_listKind; }
 
 private:
 	RankedListConnectionFilter();
@@ -249,7 +293,16 @@ private:
 		uint64_t lobbyId = 0;
 		uint64_t ownerSteamId = 0;
 		std::string ownerName;     // from "ownerName" lobby metadata, for user-facing notifications
+		// The host the lobby advertises ("ownerID" lobby metadata), which is what the game's row shows.
+		// Differs from ownerSteamId (Steam's real owner) only when the advertising host has left and
+		// Steam handed the lobby to the member left inside: an orphan nobody is hosting.
+		uint64_t advertisedOwnerSteamId = 0;
+		bool orphaned = false;
 		int internalRankLevel = -1; // from "RANK_HOST_LEVEL" lobby metadata (visible level - 1); -1 = unknown
+		// Player rooms (refreshed from the game's node every live pass):
+		int members = -1;          // node+0x6D, GetNumLobbyMembers at delivery
+		int memberMax = -1;        // node+0x6C, PLAYER_MEMBER_MAX
+		std::string roomName;      // node+0x10, PLAYER_ROOM_NAME (UTF-8)
 	};
 
 	// Matchmaking-layer liveness of one listed lobby, refreshed by the
@@ -290,12 +343,15 @@ private:
 		unsigned long long markTickMs = 0;
 		int failCount = 0;
 		std::string reason;
+		bool stuck = false; // RoomStuck rather than RoomBroken
 	};
 
 	// The delivery pipeline (proxy + reorder/compaction) runs when EITHER the
 	// hide-unreachable filter or a non-default sort order is active - the two
 	// features are independent.
 	bool IsPipelineActive() const;
+	// Same question for one list's own settings.
+	static bool IsPipelineActiveFor(RoomListKind kind);
 	// Counts currently-populated rows in the game's ranked search row array.
 	int CountPopulatedGameRows() const;
 	// DIAGNOSTIC ONLY: logs the raw pointer value at the candidate ranked-list
@@ -339,6 +395,11 @@ private:
 	// nullptr when the UI context isn't built or the ranked container isn't
 	// in use. All guards IsBadReadPtr-based, no allocation.
 	uint8_t* ResolveRankedResultWidget() const;
+	// The player room list's widget ("Room Search Result"), same layout.
+	uint8_t* ResolvePlayerRoomResultWidget() const;
+	// Whichever of the two belongs to m_listKind.
+	uint8_t* ResolveCurrentResultWidget() const;
+	uint8_t* ResolveResultWidgetByConfig(uintptr_t configStrRva) const;
 	// Rewrites the ranked result widget's item count / page bounds / cursor /
 	// per-slot active flags to match the given row count, so scrolling and
 	// selection can never reach past the live-shrunk list. Write-on-change only.
@@ -354,6 +415,8 @@ private:
 	// logOrder=false suppresses the per-call "sort order" log line (used by the
 	// high-frequency live path, which logs only when the order actually changes).
 	void SortShownCandidates(std::vector<const LobbyCandidate*>* shown, bool logOrder = true) const;
+	// The player room list's comparator (PlayerRoomListSortMode_).
+	void SortPlayerRoomCandidates(std::vector<const LobbyCandidate*>* shown) const;
 	// Orders the hidden-players list (served to the UI) using the same
 	// Settings::settingsIni.rankedListSortMode the visible list uses, so the
 	// two stay consistent - "whatever order you pick" applies everywhere.
@@ -390,6 +453,9 @@ private:
 	void PollInMatchRoomDump();
 	// One-line dump of a lobby's cached liveness for the join-window logs.
 	std::string DescribeLobbyLiveness(uint64_t lobbyId) const;
+
+	// The list the current delivery belongs to, set when the game requests it.
+	RoomListKind m_listKind = RoomListKind::None;
 
 	std::unordered_map<uint64_t, PeerVerdict> m_verdicts;
 	// steamId -> probe start tick, for measuring establishment time.
@@ -476,4 +542,7 @@ private:
 
 	uint64_t m_pendingConnectionTarget = 0;
 	uint64_t m_pendingLobbyId = 0;
+	int m_pendingPreJoinMembers = -1; // Steam lobby members before our join; -1 = unknown
+	int m_pendingPreJoinMax = 0;
+	int m_pendingRefusal = 0;         // 0x34 reason from the host, 0 = none
 };

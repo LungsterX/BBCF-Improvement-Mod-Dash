@@ -36,10 +36,11 @@ MainWindow::MainWindow(const std::string& windowTitle, bool windowClosable, Wind
 	// The title bar is drawn by hand in DrawTitleBar() so the two wordmarks can sit inside it,
 	// which a plain ImGui title string cannot do. Everything before ### is what ImGui would
 	// have drawn, so it stays empty; what follows is only the window's identity.
-	// MOD_VERSION, not MOD_VERSION_NUM: the latter already expands to "v8.4 Oceanya Edition",
-	// which is the very thing the wordmarks and the trailing "Edition" spell out.
+	// MOD_VERSION, not MOD_VERSION_NUM: the latter already ends in "Dash Mod Edition",
+	// which the title bar draws itself.
 	m_titleText = MOD_WINDOW_TITLE " ";
-	m_titleText += MOD_VERSION;
+	m_titleText += MOD_BASE_VERSION;
+	m_titleText += " " MOD_DASH_BUTTON_TITLE;
 
 #ifdef _DEBUG
 	m_titleText += " (DEBUG)";
@@ -97,7 +98,8 @@ void MainWindow::Draw()
 	ImGui::PopStyleVar();
 
 	// Watermark first so the title bar's text and wordmarks stay crisp on top of it.
-	DrawWatermark();
+	// Dash Mod build: the Oceanya "O" watermark is removed.
+	//DrawWatermark();
 	DrawTitleBar();
 
 	DrawSearchBox();
@@ -142,7 +144,7 @@ void MainWindow::Draw()
 }
 
 // The title bar ImGui would have drawn, plus the two wordmarks, painted directly into the
-// title bar rect: "BBCF IM <version>  [OCEANYA] [Laboratories]  Edition".
+// title bar rect: "BBCF IM <version>  Dash Mod Edition".
 void MainWindow::DrawTitleBar() const
 {
 	// Every measurement here comes from Branding::GetLayout() - see BrandingLayout.h.
@@ -169,42 +171,8 @@ void MainWindow::DrawTitleBar() const
 	drawList->AddText(ImVec2(x, textY), textColor, m_titleText.c_str());
 	x += ImGui::CalcTextSize(m_titleText.c_str()).x + layout.gapAfterVersion;
 
-	// Heights are fractions of the title bar, applied to the artwork's INKED box - the source
-	// PNGs' transparent margins were measured at load and are cropped out by uv0/uv1, so a
-	// fraction of 1.0 really does mean "as tall as the bar".
-	//
-	// The artwork is white, so the tint comes through as-is and the wordmarks pick up whatever
-	// the theme's text colour is.
-	struct Wordmark
-	{
-		const Branding::Logo* logo;
-		float heightFraction;
-		float offsetY;
-		float gapAfter;
-	};
-	const Wordmark wordmarks[] = {
-		{ &Branding::Oceanya(),      layout.oceanyaHeight,      layout.oceanyaOffsetY,      layout.gapAfterOceanya },
-		{ &Branding::Laboratories(), layout.laboratoriesHeight, layout.laboratoriesOffsetY, layout.gapAfterLaboratories },
-	};
-
-	for (const Wordmark& wordmark : wordmarks)
-	{
-		const Branding::Logo* logo = wordmark.logo;
-		if (!logo->IsValid())
-			continue;
-
-		const float logoHeight = titleHeight * wordmark.heightFraction;
-		const float logoWidth = logoHeight * logo->Aspect();
-		const float logoTop = windowPos.y + (titleHeight - logoHeight) * 0.5f + wordmark.offsetY;
-
-		drawList->AddImage(logo->texture,
-			ImVec2(x, logoTop), ImVec2(x + logoWidth, logoTop + logoHeight),
-			logo->uv0, logo->uv1, textColor);
-		x += logoWidth + wordmark.gapAfter;
-	}
-
-	if (layout.showEditionSuffix)
-		drawList->AddText(ImVec2(x, textY), textColor, "Edition");
+	// Dash Mod build: the Oceanya / Laboratories wordmarks are gone, plain text instead.
+	drawList->AddText(ImVec2(x, textY), textColor, "Dash Mod Edition");
 
 	drawList->PopClipRect();
 }
@@ -295,6 +263,7 @@ void MainWindow::DrawNavHotkeyHints() const
 	static const Hint kHints[] = {
 		{ HotkeyManager::Hotkey_ToggleMainWindow,   "this menu" },
 		{ HotkeyManager::Hotkey_ToggleOnlineWindow, "online info" },
+		{ HotkeyManager::Hotkey_ToggleOnlinePerformance, "PC & connection stats" },
 		{ HotkeyManager::Hotkey_ToggleHud,          "hide the HUD" },
 	};
 

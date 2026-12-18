@@ -3,6 +3,8 @@
 #include "Core/logger.h"
 #include "Core/Settings.h"
 #include "Core/utils.h"
+#include "Core/Localization.h"
+#include "Overlay/NotificationBar/NotificationBar.h"
 #include "Game/gamestates.h"
 #include "Game/EntityData.h"
 #include "Game/ReplayTakeover/ReplayTakeoverFeatureFlags.h"
@@ -2224,56 +2226,130 @@ SnapshotApparatus::SnapshotApparatus() {
 		initialize_ggpo_callbacks_struct(this->callbacks_ptr);
 		LOG(1, "[Snapshot] ctor callbacks initialized callbacks_ptr=%p snapshotManager=%p\n", this->callbacks_ptr, snap_manager);
 
-		void* DAT_01292888 = base_addr + 0x612888;
-		void** SCENE_CBattle_probe = (void**)(base_addr + 0x8929B4);
-		LOG(1, "[Snapshot] ctor one-time net init: flag(base+0x612888)=%d SCENE_CBattle=%p\n",
-			*(int*)DAT_01292888, SCENE_CBattle_probe ? *SCENE_CBattle_probe : nullptr);
-		if (*(int*)DAT_01292888 == 0) {
-
-			///PRELUDE
-			auto mem_offset_1 = 0xe5701;//2 bytes
-			auto mem_offset_2 = 0xe577d;//2 bytes
-			auto mem_offset_3 = 0xe5a9c;//6 bytes
-			char nops[] = "\x90\x90\x90\x90\x90\x90\x90\x90";
-			char oldmem_1[2];
-			char oldmem_2[2];
-			char oldmem_3[6];
-			void* ptr_oldmem_1 = base_addr + mem_offset_1;
-			void* ptr_oldmem_2 = base_addr + mem_offset_2;
-			void* ptr_oldmem_3 = base_addr + mem_offset_3;
-			memcpy(oldmem_1, ptr_oldmem_1, 2);
-			WriteToProtectedMemory((uintptr_t)ptr_oldmem_1, nops, 2);
-			memcpy(oldmem_2, ptr_oldmem_2, 2);
-			WriteToProtectedMemory((uintptr_t)ptr_oldmem_2, nops, 2);
-			memcpy(oldmem_3, ptr_oldmem_3, 6);
-			WriteToProtectedMemory((uintptr_t)ptr_oldmem_3, nops, 6);
-			//memcpy(ptr_oldmem_1, nops, 2);
-			///PRELUDE_END
-
-			//this is copied from "maybe_network_stuff_init
-			void** SCENE_CBattle_static_ptr = (void**)(base_addr + 0x8929B4);
-			void* maybe_network_stuff_init_ptr = base_addr + 0xe56f0;
-			typedef void (*maybe_network_stuff_init_decl)(void*);
-			maybe_network_stuff_init_decl maybe_network_stuff_init = reinterpret_cast<maybe_network_stuff_init_decl>(maybe_network_stuff_init_ptr);
-			if (*SCENE_CBattle_static_ptr == nullptr) {
-				// Restore the patched bytes before bailing, or the game is left running with
-				// three NOP'd sites for the rest of the session.
-				WriteToProtectedMemory((uintptr_t)ptr_oldmem_1, oldmem_1, 2);
-				WriteToProtectedMemory((uintptr_t)ptr_oldmem_2, oldmem_2, 2);
-				WriteToProtectedMemory((uintptr_t)ptr_oldmem_3, oldmem_3, 6);
-				LOG(1, "[Snapshot] ctor ABORTED one-time net init: SCENE_CBattle is null\n");
-				return;
-			}
-			maybe_network_stuff_init(*SCENE_CBattle_static_ptr);
-			WriteToProtectedMemory((uintptr_t)ptr_oldmem_1, oldmem_1, 2);
-			WriteToProtectedMemory((uintptr_t)ptr_oldmem_2, oldmem_2, 2);
-			WriteToProtectedMemory((uintptr_t)ptr_oldmem_3, oldmem_3, 6);
-			//memcpy(ptr_oldmem_1, oldmem_1, 2);
-		}
+		this->EnsureNetInit();
 		//this->p_snapshot_reseve = new Snapshot;
 		//this->pp_snapshot_reseve = &this->p_snapshot_reseve;
 		LOG(1, "[Snapshot] ctor end this=%p snapshot_count=%u last_saved_snapshot_size=%d\n", this, this->snapshot_count, this->last_saved_snapshot_size);
 	}
+
+int SnapshotApparatus::GetNetSessionKind() {
+	// The game's own getter, FUN_0049A340. It reads netUserData (0xCAD0C0) + 0x23218, which
+	// points at this client's own entry in the room-member table (slot 0 at +0x22D58 when
+	// hosting, slot 1 at +0x22DF0 when joined), and that entry's flags at +0x2C:
+	//   -1   no entry: not in any lobby
+	//   1, 2 in a lobby and seated as a fighter (bit 1), on side bit 0
+	//   3    in a lobby but not seated
+	// A ranked entry set from training hosts a lobby in the background and waits there,
+	// leaving now and then to try joining someone else's - so it is 3 for most of the time
+	// and -1 only in the gaps. Measured 2026-10-04: stays of 1 s to 15 s with short gaps,
+	// and once a single stay of 11 minutes that found no opponent at all.
+	//
+	// The one-time init branches on this. 3 builds a spectator session and reads a null
+	// [ctx+0x534] at BBCF+0xe57f2 (the crash on 2026-10-04); 1/2 build a real P2P session
+	// with the other member. Only -1 builds the offline local session savestates need.
+	typedef int(__cdecl* get_net_session_kind_decl)();
+	return reinterpret_cast<get_net_session_kind_decl>(GetBbcfBaseAdress() + 0x9a340)();
+}
+
+bool SnapshotApparatus::IsWaitingOnNetSession() {
+	const int initDone = *(int*)(GetBbcfBaseAdress() + 0x612888);
+	return initDone == 0 && GetNetSessionKind() != -1;
+}
+
+void SnapshotApparatus::ReportRefused(const char* who) {
+	// Callers other than TAS just get false back and retry on their own schedule (replay
+	// rewind saves every few frames), so both the log line and the notification are
+	// rate-limited.
+	static DWORD s_lastReportMs = 0;
+	const DWORD now = GetTickCount();
+	if (s_lastReportMs != 0 && now - s_lastReportMs < 10000) {
+		return;
+	}
+	s_lastReportMs = now;
+	const bool waitingOnSession = IsWaitingOnNetSession();
+	LOG(1, "[Snapshot] %s refused: %s\n", who ? who : "?",
+		waitingOnSession ? "the game's ranked search is sitting in a lobby"
+		                 : "the game's savestate machinery is not set up");
+	if (waitingOnSession && g_notificationBar != nullptr) {
+		g_notificationBar->AddLocalizedNotification([]() {
+			return L("The ranked search is waiting in a lobby right now. Try again in a few seconds, or remove the ranked entry.");
+		});
+	}
+}
+
+bool SnapshotApparatus::EnsureNetInit() {
+	// At most one successful init per apparatus, as when this lived in the constructor.
+	if (this->net_init_ready) {
+		return true;
+	}
+	char* base_addr = GetBbcfBaseAdress();
+	void* DAT_01292888 = base_addr + 0x612888;
+	// Once the game's savestate machinery exists it stays for the session, so this is one
+	// read on every call after the first success.
+	if (*(int*)DAT_01292888 != 0) {
+		this->net_init_ready = true;
+		return true;
+	}
+
+	void** SCENE_CBattle_probe = (void**)(base_addr + 0x8929B4);
+	// Only plain offline (-1) is allowed; see GetNetSessionKind for what the others are and
+	// why the init below crashes on them. A waiting caller polls this every frame, so the
+	// refusal is logged when the kind changes rather than on every call.
+	const int netSessionKind = GetNetSessionKind();
+	static int s_lastRefusedKind = -1;
+	if (netSessionKind != -1) {
+		if (netSessionKind != s_lastRefusedKind) {
+			LOG(1, "[Snapshot] net init REFUSED: netSessionKind=%d - the game is inside a net "
+			       "session (a ranked search sitting in a matchmaking lobby). Savestates wait until "
+			       "it leaves.\n", netSessionKind);
+			s_lastRefusedKind = netSessionKind;
+		}
+		return false;
+	}
+	s_lastRefusedKind = -1;
+	LOG(1, "[Snapshot] one-time net init: flag(base+0x612888)=%d SCENE_CBattle=%p netSessionKind=%d\n",
+		*(int*)DAT_01292888, SCENE_CBattle_probe ? *SCENE_CBattle_probe : nullptr, netSessionKind);
+
+	///PRELUDE
+	auto mem_offset_1 = 0xe5701;//2 bytes
+	auto mem_offset_2 = 0xe577d;//2 bytes
+	auto mem_offset_3 = 0xe5a9c;//6 bytes
+	char nops[] = "\x90\x90\x90\x90\x90\x90\x90\x90";
+	char oldmem_1[2];
+	char oldmem_2[2];
+	char oldmem_3[6];
+	void* ptr_oldmem_1 = base_addr + mem_offset_1;
+	void* ptr_oldmem_2 = base_addr + mem_offset_2;
+	void* ptr_oldmem_3 = base_addr + mem_offset_3;
+	memcpy(oldmem_1, ptr_oldmem_1, 2);
+	WriteToProtectedMemory((uintptr_t)ptr_oldmem_1, nops, 2);
+	memcpy(oldmem_2, ptr_oldmem_2, 2);
+	WriteToProtectedMemory((uintptr_t)ptr_oldmem_2, nops, 2);
+	memcpy(oldmem_3, ptr_oldmem_3, 6);
+	WriteToProtectedMemory((uintptr_t)ptr_oldmem_3, nops, 6);
+	///PRELUDE_END
+
+	//this is copied from "maybe_network_stuff_init
+	void** SCENE_CBattle_static_ptr = (void**)(base_addr + 0x8929B4);
+	void* maybe_network_stuff_init_ptr = base_addr + 0xe56f0;
+	typedef void (*maybe_network_stuff_init_decl)(void*);
+	maybe_network_stuff_init_decl maybe_network_stuff_init = reinterpret_cast<maybe_network_stuff_init_decl>(maybe_network_stuff_init_ptr);
+	if (*SCENE_CBattle_static_ptr == nullptr) {
+		// Restore the patched bytes before bailing, or the game is left running with
+		// three NOP'd sites for the rest of the session.
+		WriteToProtectedMemory((uintptr_t)ptr_oldmem_1, oldmem_1, 2);
+		WriteToProtectedMemory((uintptr_t)ptr_oldmem_2, oldmem_2, 2);
+		WriteToProtectedMemory((uintptr_t)ptr_oldmem_3, oldmem_3, 6);
+		LOG(1, "[Snapshot] ABORTED one-time net init: SCENE_CBattle is null\n");
+		return false;
+	}
+	maybe_network_stuff_init(*SCENE_CBattle_static_ptr);
+	WriteToProtectedMemory((uintptr_t)ptr_oldmem_1, oldmem_1, 2);
+	WriteToProtectedMemory((uintptr_t)ptr_oldmem_2, oldmem_2, 2);
+	WriteToProtectedMemory((uintptr_t)ptr_oldmem_3, oldmem_3, 6);
+	this->net_init_ready = true;
+	return true;
+}
 
 SnapshotApparatus::~SnapshotApparatus() {
 	if (slots_reserved) {
@@ -2331,6 +2407,10 @@ bool SnapshotApparatus::save_into_slot(int target_slot, Snapshot** pbuf_mine)
 {
 	LOG(1, "[Snapshot] save_snapshot begin this=%p snapshot_count=%u pbuf_mine=%p\n", this, this->snapshot_count, pbuf_mine);
 	LogSnapshotRuntimeContext("save_snapshot");
+	if (!this->EnsureNetInit()) {
+		ReportRefused("save_snapshot");
+		return false;
+	}
 	char* base_addr = GetBbcfBaseAdress();
 	//memcpy(&temp_savestate_loc, savedstate_mine[savegame_index], 4);
 	//callbacks_ptr->load_game_state((unsigned char*)temp_savestate_loc);
@@ -2432,6 +2512,10 @@ bool SnapshotApparatus::load_snapshot_sized(const void* buf, size_t buf_size)
 		static_cast<unsigned int>(buf_size),
 		this->snapshot_count);
 	LogSnapshotRuntimeContext("load_snapshot_sized");
+	if (!this->EnsureNetInit()) {
+		ReportRefused("load_snapshot_sized");
+		return false;
+	}
 	char* base_addr = GetBbcfBaseAdress();
 	
 	//memcpy(&temp_savestate_loc, savedstate_mine[savegame_index], 4);
@@ -2650,6 +2734,10 @@ bool SnapshotApparatus::load_snapshot_index(int index) {
 	/* leave buf as zero to not involve our own buffers and just the "built in" snapshot buffer of 10*/
 	LOG(1, "[Snapshot] load_snapshot_index begin this=%p index=%d snapshot_count=%u\n", this, index, this->snapshot_count);
 	LogSnapshotRuntimeContext("load_snapshot_index");
+	if (!this->EnsureNetInit()) {
+		ReportRefused("load_snapshot_index");
+		return false;
+	}
 	char* base_addr = GetBbcfBaseAdress();
 
 	//memcpy(&temp_savestate_loc, savedstate_mine[savegame_index], 4);
@@ -2855,6 +2943,10 @@ void SnapshotApparatus::clear_count()
 }
 bool SnapshotApparatus::clear_framecounts() {
 	LOG(1, "[Snapshot] clear_framecounts this=%p\n", this);
+	if (!this->EnsureNetInit()) {
+		ReportRefused("clear_framecounts");
+		return false;
+	}
 	char* base_addr = GetBbcfBaseAdress();
 	static_DAT_of_PTR_on_load_4* DAT_on_load_4_addr = (static_DAT_of_PTR_on_load_4*)(base_addr + 0x612718);
 	SnapshotManager* snap_manager = 0;

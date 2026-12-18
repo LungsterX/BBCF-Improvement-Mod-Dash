@@ -1,6 +1,7 @@
 #include "update_check.h"
 
 #include "url_downloader.h"
+#include "Network/DashMacroSync.h"
 
 #include "Core/info.h"
 #include "Core/logger.h"
@@ -104,6 +105,16 @@ void StartAsyncReplayUpload() {
 	if (!Settings::settingsIni.uploadReplayData || g_modVals.uploadReplayDataVeto) {
 		return;
 	}
+
+	// A match where both players had the Dash Button goes to the Dash Button replay database only.
+	// Both players send their copy; the server keeps the first one. Every other match goes where it always went.
+	// The usual upload rules above (own setting, other player's veto) apply to this database too.
+	if (DashMacroSync::IsDashMatch())
+	{
+		CloseHandle(CreateThread(nullptr, 0, (LPTHREAD_START_ROUTINE)UploadDashReplayBinary, nullptr, 0, nullptr));
+		return;
+	}
+
 		CloseHandle(CreateThread(nullptr, 0, (LPTHREAD_START_ROUTINE)UploadReplayBinary, nullptr, 0, nullptr));
 	
 }

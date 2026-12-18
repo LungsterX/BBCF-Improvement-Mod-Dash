@@ -6,6 +6,8 @@
 #include "Core/utils.h"
 #include "Game/gamestates.h"
 #include "Core/interfaces.h"
+#include "Game/DesyncDiagnostics.h"
+#include "Network/RoomManager.h"
 #include "Overlay/Logger/ImGuiLogger.h"
 
 #include <windows.h>
@@ -49,7 +51,11 @@ std::vector<MusicManager::ReplacementTrackFile> MusicManager::s_replacementTrack
 // Track id ranges live on MusicManager itself; see MusicManager.h.
 
 // Audio engine constants (from reverse engineering BBCF.exe)
+// Not an audio manager: this is the object GetCharSelectStruct (0x47E860) returns. Only +0x1690
+// (the selected BGM id) is audio. +0x118 onward is the per-player setup blocks the battle reads,
+// so never write there - see the note in PlayTrackPhysically STEP 1.
 static constexpr uintptr_t AUDIO_MGR_RVA = 0x008903B0;
+static void FormatPlayerSetupBlocks(char* buf, size_t size); // defined by DescribeForDiagnostics
 static constexpr uintptr_t BGM_ID_OFFSET = 0x1690;
 static constexpr uintptr_t LOADER_RVA = 0x0014FEE0;
 static constexpr uintptr_t REGISTER_RVA = 0x0007C930;
@@ -222,6 +228,72 @@ static bool IsNativeGameTrackId(int trackId) {
 		MusicManager::GetBgmFilename(trackId) != nullptr;
 }
 
+// The Character Select BGM menu - the object GetMusicSelectAddr hooks (0x004E9300 is its
+// reset). musicSelect_X/_Y are that menu's CURSOR: X is a row and Y a column. Neither is a
+// track id. This was read and written as one, and the two only agree for rows 0-35:
+//
+//   - Rows are built at runtime by 0x004E6990, one per song the player has, so a row number
+//     depends on what is unlocked and bought. Up to 0x47 rows of 0x14 bytes from +0x08:
+//     {+0x08 song key, +0x0C/+0x10 track id for column 0/1 (-1 = none), +0x14 in use}. The
+//     second column is a bought older version. The row count is at +0x594.
+//   - 0x004E9200 resolves the pick as id = [base + (X*5 + Y)*4 + 0x0C] and stores it at
+//     +0x5AC.
+//
+// With every song available Fatal Judge (track 89) is row 59, and 59 is in JUSTICE's track
+// id: picking Fatal Judge and hearing in JUSTICE (2026-10) is that confusion.
+namespace MusicSelectMenu {
+	constexpr int kMaxRows = 0x47;
+	constexpr int kColumns = 2;
+	constexpr int kRowStride = 0x14;
+	constexpr int kFirstCell = 0x0C;
+	constexpr int kRowCount = 0x594;
+
+	const unsigned char* Base() {
+		const unsigned char* base = reinterpret_cast<const unsigned char*>(MusicManager::s_musicSelectX);
+		if (!base || IsBadReadPtr(base, kRowCount + 4)) return nullptr;
+		return base;
+	}
+
+	int RowCount(const unsigned char* base) {
+		const int rows = *reinterpret_cast<const int*>(base + kRowCount);
+		return (rows > 0 && rows <= kMaxRows) ? rows : 0;
+	}
+
+	int TrackAt(const unsigned char* base, int row, int column) {
+		return *reinterpret_cast<const int*>(base + kFirstCell + row * kRowStride + column * 4);
+	}
+
+	// The track under the cursor, or -1 when the menu has not been built or the cursor is
+	// off it (it is reset to 0,0 before the rows exist).
+	int SelectedTrackId() {
+		const unsigned char* base = Base();
+		if (!base) return -1;
+		const int x = MusicManager::s_musicSelectX ? *MusicManager::s_musicSelectX : -1;
+		const int y = MusicManager::s_musicSelectY ? *MusicManager::s_musicSelectY : 0;
+		if (x < 0 || x >= RowCount(base) || y < 0 || y >= kColumns) return -1;
+		return TrackAt(base, x, y);
+	}
+
+	// Puts the cursor on the row and column holding this track. Leaves it alone when the
+	// track is not in the menu - a cursor past the rows is what the game cannot handle.
+	bool SelectTrack(int trackId) {
+		const unsigned char* base = Base();
+		if (!base || trackId < 0 || !MusicManager::s_musicSelectX) return false;
+		const int rows = RowCount(base);
+		for (int row = 0; row < rows; ++row) {
+			for (int column = 0; column < kColumns; ++column) {
+				if (TrackAt(base, row, column) != trackId) continue;
+				*MusicManager::s_musicSelectX = row;
+				if (MusicManager::s_musicSelectY) *MusicManager::s_musicSelectY = column;
+				return true;
+			}
+		}
+		LogMusic("MusicManager: track %d is not in the Character Select BGM menu (%d rows); cursor left as is\n",
+			trackId, rows);
+		return false;
+	}
+}
+
 // Precomputed EXACT track durations in seconds, generated offline from the
 // game's own audio data (tools/validate_durations.py: parse each .pac's FPAC
 // table -> wave bank -> Duration field). Used as a fallback when a track's
@@ -286,6 +358,68 @@ std::string MusicManager::GetSongTimeString() const {
 	return oss.str();
 }
 
+// The battle tracks' titles as the game itself shows them on Character Select, keyed by
+// track id. The game names only these (ids 0-94); system and story tracks have no title
+// anywhere in its data, so those labels below are ours, set by ear.
+//
+// Source: data/localize/<lang>_idlist.txt, UTF-16LE, one string per line, where a line
+// "BGM_<id>_<FILE>" is followed by that track's title (the keys are BBCF.exe's table at
+// 0x9DC4D0). English is read because the Jukebox UI is not in the game's languages and the
+// titles are English in every one of them anyway.
+static std::map<int, std::string> ReadGameBattleTrackTitles() {
+    std::map<int, std::string> titles;
+    std::ifstream file(GetGameDirectoryW() + L"\\data\\localize\\eng_idlist.txt", std::ios::binary);
+    if (!file) {
+        LogMusic("MusicManager: eng_idlist.txt not readable; keeping built-in track titles\n");
+        return titles;
+    }
+    std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    size_t start = (bytes.size() >= 2 && (unsigned char)bytes[0] == 0xFF && (unsigned char)bytes[1] == 0xFE) ? 2 : 0;
+    std::wstring text;
+    text.reserve(bytes.size() / 2);
+    for (size_t i = start; i + 1 < bytes.size(); i += 2) {
+        text.push_back(static_cast<wchar_t>((unsigned char)bytes[i] | ((unsigned char)bytes[i + 1] << 8)));
+    }
+
+    std::wistringstream lines(text);
+    std::wstring line;
+    int pendingId = -1;
+    while (std::getline(lines, line)) {
+        if (!line.empty() && line.back() == L'\r') line.pop_back();
+        if (pendingId >= 0) {
+            // A full-width space sits in "Plastic Night II"; the overlay font has no glyph.
+            std::replace(line.begin(), line.end(), L'\x3000', L' ');
+            const int size = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), (int)line.size(), nullptr, 0, nullptr, nullptr);
+            std::string utf8(size, '\0');
+            WideCharToMultiByte(CP_UTF8, 0, line.c_str(), (int)line.size(), &utf8[0], size, nullptr, nullptr);
+            if (!utf8.empty()) titles[pendingId] = utf8;
+            pendingId = -1;
+            continue;
+        }
+        if (line.size() > 8 && line.compare(0, 4, L"BGM_") == 0 && iswdigit(line[4])) {
+            pendingId = _wtoi(line.c_str() + 4);
+        }
+    }
+    LogMusic("MusicManager: read %d battle track titles from the game\n", (int)titles.size());
+    return titles;
+}
+
+// Replaces the title part of each battle track's label with the game's, keeping our
+// "(who it belongs to)" suffix - unless the game's title already has a parenthesis of its
+// own, like "Bang! Bang! Bigbang! (short)".
+static void ApplyGameBattleTrackTitles(std::vector<MusicTrack>& tracks) {
+    const std::map<int, std::string> titles = ReadGameBattleTrackTitles();
+    for (MusicTrack& track : tracks) {
+        if (track.id >= 100) continue;
+        const auto found = titles.find(track.id);
+        if (found == titles.end()) continue;
+        const size_t suffixAt = track.name.rfind(" (");
+        const std::string suffix = (suffixAt != std::string::npos && found->second.find('(') == std::string::npos)
+            ? track.name.substr(suffixAt) : std::string();
+        track.name = found->second + suffix;
+    }
+}
+
 void MusicManager::BuildTrackList() {
     // BBCF Central Fiction BGM tracks
     // Track IDs match the numeric prefix of BGM filenames:
@@ -305,7 +439,7 @@ void MusicManager::BuildTrackList() {
     m_tracks.push_back({ 12, "Condemnation Wings II (Tsubaki)", "btl" });
     m_tracks.push_back({ 13, "Gluttony Fang II (Hazama)", "btl" });
     m_tracks.push_back({ 14, "Sword of Doom II (Mu-12)", "btl" });
-    m_tracks.push_back({ 15, "Alexandrite II (Makoto)", "btl" });
+    m_tracks.push_back({ 15, "Alexandrite-II- (Makoto)", "btl" });
     m_tracks.push_back({ 16, "Howling Moon II (Valkenhayn)", "btl" });
     m_tracks.push_back({ 17, "Active Angel II (Platinum)", "btl" });
     m_tracks.push_back({ 18, "Plastic Night II (Relius)", "btl" });
@@ -340,26 +474,26 @@ void MusicManager::BuildTrackList() {
     m_tracks.push_back({ 61, "Reincarnation (Nine vs Celica/Kokonoe/Jubei)", "vs" });
     m_tracks.push_back({ 62, "Bloodline (Ragna/Jin vs Izanami)", "vs" });
     m_tracks.push_back({ 63, "God of War (Hakumen vs Susano'o)", "vs" });
-    m_tracks.push_back({ 80, "Endless Despair (Boss Hazama)", "boss" });
-    m_tracks.push_back({ 81, "Black Onslaught (Boss Ragna)", "boss" });
-    m_tracks.push_back({ 82, "Blood Pain (Mirror Match)", "boss" });
-    m_tracks.push_back({ 83, "Bang! Bang! Bigbang! (Bang)", "boss" });
-    m_tracks.push_back({ 84, "Bang! Bang! Bigbang! (Short)", "boss" });
-    m_tracks.push_back({ 85, "Sector7 (Sector 7)", "boss" });
+    m_tracks.push_back({ 80, "Endless Despair II (Boss Hazama)", "boss" });
+    m_tracks.push_back({ 81, "Black Onslaught II (Boss Ragna)", "boss" });
+    m_tracks.push_back({ 82, "Blood Pain II (Mirror Match)", "boss" });
+    m_tracks.push_back({ 83, "OMAE NO TETTUI NI KUGI WO UTE (Bang)", "boss" });
+    m_tracks.push_back({ 84, "OMAE NO TETTUI NI KUGI WO UTE (Short)", "boss" });
+    m_tracks.push_back({ 85, "sector7 (Sector Seven)", "boss" });
     m_tracks.push_back({ 86, "SIX-HEROES (Six Heroes)", "boss" });
-    m_tracks.push_back({ 87, "OMAE NO TETTUI NI KUGI WO UTE (Bang)", "boss" });
-    m_tracks.push_back({ 88, "OMAE NO TETTUI NI KUGI WO UTE (Short)", "boss" });
-    m_tracks.push_back({ 89, "Boss Theme (Arcade Boss)", "boss" });
+    m_tracks.push_back({ 87, "Bang! Bang! Bigbang! (Bang)", "boss" });
+    m_tracks.push_back({ 88, "Bang! Bang! Bigbang! (short)", "boss" });
+    m_tracks.push_back({ 89, "Fatal Judge (Arcade Boss)", "boss" });
     m_tracks.push_back({ 90, "THE HIGHLANDER (Bullet)", "boss" });
     m_tracks.push_back({ 91, "THE WORLD END (Boss Izanami)", "boss" });
     m_tracks.push_back({ 92, "HAKAISHIN (Boss Susano'o)", "boss" });
     m_tracks.push_back({ 94, "END GAZER (Es vs Celica/Nine)", "boss" });
     m_tracks.push_back({ 100, "CENTRALFICTION (Arcade Opening)", "sys" });
     m_tracks.push_back({ 101, "Twilight tear (Credits)", "sys" });
-    m_tracks.push_back({ 102, "Ending", "sys" });
-    m_tracks.push_back({ 103, "TRUE-BLUE (Console Opening)", "sys" });
+    m_tracks.push_back({ 102, "Ending (Astral Finish C jingle)", "sys" });
+    m_tracks.push_back({ 103, "CHRONORISE Ver 2.0 (Opening 2)", "sys" });
     m_tracks.push_back({ 104, "Staffroll 2", "sys" });
-    m_tracks.push_back({ 150, "CS Opening", "sys" });
+    m_tracks.push_back({ 150, "TRUE-BLUE (CS Opening)", "sys" });
     m_tracks.push_back({ 152, "CS Credits", "sys" });
     m_tracks.push_back({ 200, "a drop (Title Screen)", "sys" });
     m_tracks.push_back({ 201, "Next force (Character Select)", "sys" });
@@ -464,7 +598,7 @@ void MusicManager::BuildTrackList() {
     m_tracks.push_back({ 456, "Story: Master Unit", "story" });
     m_tracks.push_back({ 500, "Pandora Tears", "story" });
     m_tracks.push_back({ 501, "Story: Truth", "story" });
-    m_tracks.push_back({ 502, "Stardust Memory ~eternal days~", "story" });
+    m_tracks.push_back({ 502, "TRUE-BLUE (Story)", "story" });
 
     m_tracks.push_back({ 600, "Astral Finish (A)", "astral" });
     m_tracks.push_back({ 601, "Astral Finish (B)", "astral" });
@@ -478,6 +612,8 @@ void MusicManager::BuildTrackList() {
     m_tracks.push_back({ 609, "Astral Finish (A)", "astral" });
     m_tracks.push_back({ 610, "Astral Finish (B)", "astral" });
     m_tracks.push_back({ 611, "Astral Finish (C)", "astral" });
+
+    ApplyGameBattleTrackTitles(m_tracks);
 
     for (auto& track : m_tracks) {
         m_trackEnabled[track.id] = true;
@@ -627,16 +763,26 @@ void MusicManager::StartCustomMusicDiscovery() {
     }
     LogMusic("MusicManager: Starting custom music discovery\n");
     m_customMusicFuture = std::async(std::launch::async, [this]() {
-        return ConvertCustomMusicOnStartup([this](int current, int total, const std::string& status) {
-            m_customMusicCurrent = current;
-            m_customMusicTotal = total;
-            std::lock_guard<std::mutex> lock(m_customMusicStatusMutex);
-            m_customMusicStatus = status;
-        },
-        [this](const std::string& sourceName) {
-            auto it = m_customTrackVolume.find(sourceName);
-            return it == m_customTrackVolume.end() ? 0.0f : it->second;
-        });
+        // Each song's conversion already catches its own failures. This is the last line:
+        // whatever escapes here comes out of get() on the game's main thread, and BBCF's
+        // WinMain catch(...) closes the game for it - a 224 MB playlist did exactly that.
+        try {
+            return ConvertCustomMusicOnStartup([this](int current, int total, const std::string& status) {
+                m_customMusicCurrent = current;
+                m_customMusicTotal = total;
+                std::lock_guard<std::mutex> lock(m_customMusicStatusMutex);
+                m_customMusicStatus = status;
+            },
+            [this](const std::string& sourceName) {
+                auto it = m_customTrackVolume.find(sourceName);
+                return it == m_customTrackVolume.end() ? 0.0f : it->second;
+            });
+        } catch (const std::exception& e) {
+            LogMusic("MusicManager: custom music scan stopped: %s\n", e.what());
+        } catch (...) {
+            LogMusic("MusicManager: custom music scan stopped by an unknown exception\n");
+        }
+        return std::vector<CustomTrackInfo>();
     });
 }
 
@@ -690,6 +836,9 @@ void MusicManager::PollCustomMusicDiscovery() {
     std::vector<CustomTrackInfo> customTracks = m_customMusicFuture.get();
     RegisterCustomTracks(customTracks);
     m_customMusicLoading = false;
+    if (m_playlistWaitingForSongs && !m_playlistRescanQueued) {
+        ApplyPendingPlaylistSongs();
+    }
     {
         std::lock_guard<std::mutex> lock(m_customMusicStatusMutex);
         m_customMusicStatus = customTracks.empty()
@@ -718,8 +867,9 @@ void MusicManager::Initialize() {
     s_musicSelectX = g_gameVals.musicSelect_X;
     s_musicSelectY = g_gameVals.musicSelect_Y;
 
-    if (s_musicSelectX && IsNativeGameTrackId(*s_musicSelectX)) {
-        m_gameMusicId = *s_musicSelectX;
+    const int selectedId = MusicSelectMenu::SelectedTrackId();
+    if (IsNativeGameTrackId(selectedId)) {
+        m_gameMusicId = selectedId;
         m_currentTrackId = m_gameMusicId;
 
         for (const auto& track : m_tracks) {
@@ -734,7 +884,7 @@ void MusicManager::Initialize() {
             LogMusic("MusicManager: Initial track = \"%s\"\n", m_currentTrack->name.c_str());
         }
     } else {
-        LogMusic("MusicManager: WARNING - musicSelect_X not available! Music rotation will not work.\n");
+        LogMusic("MusicManager: no track picked in the Character Select BGM menu yet\n");
     }
 
     LoadPreferences();
@@ -819,6 +969,7 @@ void MusicManager::Update() {
     if (!m_initialized) return;
 
     PollCustomMusicDiscovery();
+    PollPlaylistJobs();
 
     if (m_pendingPlay) {
         m_pendingPlayRetries++;
@@ -828,7 +979,7 @@ void MusicManager::Update() {
             m_pendingSoundObj = nullptr;
         } else {
             __try {
-                HMODULE hMod = GetModuleHandleA("BBCF.exe");
+                HMODULE hMod = GetModuleHandleA(nullptr);
                 if (hMod) {
                     uintptr_t modBase = (uintptr_t)hMod;
                     void* audioSingleton = *(void**)(modBase + 0x8929C8);
@@ -872,8 +1023,8 @@ void MusicManager::Update() {
         LogMusic("MusicManager: Acquired musicSelect_X at frame level\n");
 
         if (s_musicSelectX) {
-            int startupId = *s_musicSelectX;
-            if (IsNativeGameTrackId(startupId)) { // ignore non-track garbage values
+            const int startupId = MusicSelectMenu::SelectedTrackId();
+            if (IsNativeGameTrackId(startupId)) { // the menu may not be built yet
                 m_gameMusicId = startupId;
                 m_currentTrackId = startupId;
                 for (const auto& track : m_tracks) {
@@ -926,7 +1077,7 @@ void MusicManager::Update() {
             } else if (++m_dialogClosedTimer >= 45) { // ~0.75s still in match => cancelled
                 if (m_preDialogTrackId >= 0 && m_preDialogTrackId != m_currentTrackId) {
                     LogMusic("MusicManager: Confirm dialog cancelled -> re-playing track %d\n", m_preDialogTrackId);
-                    PlayTrack(m_preDialogTrackId);
+                    PlayTrack(m_preDialogTrackId, false, "confirm-dialog-cancelled");
                 }
                 m_preDialogTrackId = -1;
                 m_dialogClosedTimer = 0;
@@ -938,8 +1089,9 @@ void MusicManager::Update() {
     static int logTimer = 0;
     logTimer++;
     if (logTimer % 600 == 0) {
-        LogMusic("MusicManager: musicSelect_X=%p, val=%d, currentTrackId=%d\n",
-            (void*)s_musicSelectX, s_musicSelectX ? *s_musicSelectX : -1, m_currentTrackId);
+        LogMusic("MusicManager: BGM menu cursor=(%d,%d) -> track %d, currentTrackId=%d\n",
+            s_musicSelectX ? *s_musicSelectX : -1, s_musicSelectY ? *s_musicSelectY : -1,
+            MusicSelectMenu::SelectedTrackId(), m_currentTrackId);
     }
 
     UpdateMusicState();
@@ -963,7 +1115,7 @@ bool MusicManager::CheckConfirmDialogUp() {
 }
 
 void MusicManager::PollDialogRenderPhase() {
-    HMODULE hMod = GetModuleHandleA("BBCF.exe");
+    HMODULE hMod = GetModuleHandleA(nullptr);
     if (!hMod) { m_dialogSeenInRender = false; return; }
     uintptr_t base = (uintptr_t)hMod;
 
@@ -1161,7 +1313,7 @@ void MusicManager::UpdateMusicState() {
 	// Read the ACTUAL playing BGM ID from the audio engine, not the menu cursor
 	int gameMusicId = -1;
 
-	HMODULE hMod = GetModuleHandleA("BBCF.exe");
+	HMODULE hMod = GetModuleHandleA(nullptr);
 	if (hMod) {
 		__try {
 			gameMusicId = *(int*)((uintptr_t)hMod + AUDIO_MGR_RVA + BGM_ID_OFFSET);
@@ -1326,7 +1478,7 @@ void MusicManager::ChangeMusicIfNeeded() {
 		int current = m_currentTrackId;
 		if (current >= 0) {
 			m_currentTrackId = -1;          // bypass the "already playing" guard
-			PlayTrack(current);             // replay the same track
+			PlayTrack(current, false, "repeat-single"); // replay the same track
 		}
 		return;
 	}
@@ -1341,7 +1493,7 @@ void MusicManager::ChangeMusicIfNeeded() {
 	int candidates = (int)GetEnabledTracks().size();
 	int nextTrackId = SelectNextTrack();
 	while (nextTrackId >= 0 && candidates-- > 0) {
-		if (PlayTrack(nextTrackId))
+		if (PlayTrack(nextTrackId, false, "rotation-track-ended"))
 			return;
 		LogMusic("MusicManager: Track %d could not be played; skipping it in the rotation\n",
 			nextTrackId);
@@ -1464,7 +1616,7 @@ void MusicManager::ApplyPendingRematchTrack() {
     // used to drop the choice on the floor - the match then ran on the game's own song,
     // which is the whole thing the user asked not to happen. Bounded so a track that can
     // never play (file deleted mid-session) costs a few seconds of retries, not the match.
-    if (PlayTrack(trackId)) {
+    if (PlayTrack(trackId, false, "queued-match-track")) {
         LogMusic("MusicManager: Applied queued match track %d after %d attempt(s)\n",
             trackId, m_pendingTrackAttempts + 1);
         m_pendingRematchTrackId = -1;
@@ -1678,18 +1830,81 @@ static void ResolveBgmLoadName(const char* bgmName, bool mustBeWhatTheGameLoaded
 static unsigned char* LoadPacBytes(const char* path, DWORD* sizeOut) {
 	if (sizeOut) *sizeOut = 0;
 
-	std::string error;
-	std::vector<unsigned char> bytes;
-	if (!PacFile::Read(path, bytes, &error)) {
-		LogMusic("MusicManager: %s\n", error.c_str());
+	// Never lets an exception out: callers run on the game's main thread, where BBCF's
+	// WinMain catch(...) closes the game for one.
+	try {
+		std::string error;
+		std::vector<unsigned char> bytes;
+		if (!PacFile::Read(path, bytes, &error)) {
+			LogMusic("MusicManager: %s\n", error.c_str());
+			return nullptr;
+		}
+
+		unsigned char* buf = (unsigned char*)malloc(bytes.size());
+		if (!buf) return nullptr;
+		memcpy(buf, bytes.data(), bytes.size());
+		if (sizeOut) *sizeOut = (DWORD)bytes.size();
+		return buf;
+	} catch (const std::exception& e) {
+		LogMusic("MusicManager: could not load %s: %s\n", path, e.what());
 		return nullptr;
 	}
+}
 
-	unsigned char* buf = (unsigned char*)malloc(bytes.size());
-	if (!buf) return nullptr;
-	memcpy(buf, bytes.data(), bytes.size());
-	if (sizeOut) *sizeOut = (DWORD)bytes.size();
-	return buf;
+// The FPAC size of a .pac without reading it: the file's own size, or for a DFASFPAC
+// envelope the uncompressed size its header records.
+static bool PeekPacSize(const char* path, DWORD* sizeOut, bool* compressedOut) {
+	*sizeOut = 0;
+	*compressedOut = false;
+	HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (file == INVALID_HANDLE_VALUE) return false;
+	LARGE_INTEGER size = {};
+	unsigned char head[16] = {};
+	DWORD got = 0;
+	const bool ok = GetFileSizeEx(file, &size) && ReadFile(file, head, sizeof(head), &got, NULL);
+	CloseHandle(file);
+	if (!ok || size.QuadPart <= 0 || size.QuadPart > (LONGLONG)PacFile::kMaxUncompressedSize) return false;
+	if (got >= 16 && PacFile::IsCompressed(head, got)) {
+		*compressedOut = true;
+		*sizeOut = *(const DWORD*)(head + 0x08);
+		return *sizeOut > 0 && *sizeOut <= PacFile::kMaxUncompressedSize;
+	}
+	*sizeOut = (DWORD)size.QuadPart;
+	return true;
+}
+
+// Fills `dest` (exactly `size` bytes, from PeekPacSize) with the .pac's FPAC bytes. A plain
+// .pac is read straight into it: a converted PCM song is ~50 MB, and holding it a second
+// and third time on the way in is what ran the 32-bit game out of address space when the
+// Jukebox played one. Only an envelope needs a temporary buffer to inflate into.
+static bool ReadPacInto(const char* path, bool compressed, unsigned char* dest, DWORD size) {
+	try {
+		if (compressed) {
+			std::string error;
+			std::vector<unsigned char> bytes;
+			if (!PacFile::Read(path, bytes, &error) || bytes.size() != size) {
+				LogMusic("MusicManager: could not inflate %s: %s\n", path, error.c_str());
+				return false;
+			}
+			memcpy(dest, bytes.data(), size);
+			return true;
+		}
+		HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (file == INVALID_HANDLE_VALUE) return false;
+		DWORD done = 0;
+		bool ok = true;
+		while (ok && done < size) {
+			const DWORD chunk = (std::min)(size - done, (DWORD)(8u << 20));
+			DWORD got = 0;
+			ok = ReadFile(file, dest + done, chunk, &got, NULL) && got == chunk;
+			done += got;
+		}
+		CloseHandle(file);
+		return ok;
+	} catch (const std::exception& e) {
+		LogMusic("MusicManager: could not load %s: %s\n", path, e.what());
+		return false;
+	}
 }
 
 // The duration read below only touches a few hundred bytes of a normal .pac. A compressed
@@ -1827,6 +2042,18 @@ static int GetTrackDurationFramesFromPac(int trackId) {
 // array allocation; Clear releases all SBs (vtable[0x18]) and WB handles
 // (engine refcount table) and zeroes the counts. So after InitCues the bank
 // is empty and ready for exactly one custom SB/WB pair (registered below).
+bool MusicManager::PlayTrackPhysicallyGuarded(uintptr_t modBase, int trackId, const char* bgmName, int* outDurationFrames, int presentedId, const char* cueOverride) {
+	try {
+		return PlayTrackPhysically(modBase, trackId, bgmName, outDurationFrames, presentedId, cueOverride);
+	} catch (const std::exception& e) {
+		LogMusic("MusicManager: playing %s failed: %s\n", bgmName ? bgmName : "(null)", e.what());
+	} catch (...) {
+		LogMusic("MusicManager: playing %s failed with an unknown exception\n", bgmName ? bgmName : "(null)");
+	}
+	if (outDurationFrames) *outDurationFrames = 0;
+	return false;
+}
+
 bool MusicManager::PlayTrackPhysically(uintptr_t modBase, int trackId, const char* bgmName, int* outDurationFrames, int presentedId, const char* cueOverride) {
 	if (outDurationFrames) *outDurationFrames = 0;
 	uintptr_t audioMgrAddr = modBase + AUDIO_MGR_RVA;
@@ -1859,11 +2086,11 @@ bool MusicManager::PlayTrackPhysically(uintptr_t modBase, int trackId, const cha
 
 	// --- STEP 1: Stop the current BGM audio and clear playController references ---
 	__try {
-		// Deactivate BGM Slot 0 in audioManager to prevent race conditions
-		*(int*)(audioMgrAddr + 0x118 + 0x00) = 0;   // active = 0
-		*(int*)(audioMgrAddr + 0x118 + 0x04) = 0;   // state = 0
-		*(int*)(audioMgrAddr + 0x118 + 0x10) = -1;  // voice = -1
-		LogMusic("MusicManager: Deactivated BGM Slot 0\n");
+		// Nothing at AUDIO_MGR_RVA + 0x118 is touched. That is not a BGM slot: it is P1's
+		// player-setup block (0x710 bytes per player, ctor 0x47CBC0), +0 is IsPlayerActive
+		// (0x47DF90) read by battle char setup, and the character it feeds is in the GGPO
+		// checksum. Writing it here (and "restoring" it from a once-per-process capture)
+		// desynced online matches whenever that capture came from outside a match.
 
 		// Stop the BGM audio in XACT Bank[13]
 		void** bankArray = *(void***)(soundEngineAddr + 0x04);
@@ -1971,10 +2198,9 @@ bool MusicManager::PlayTrackPhysically(uintptr_t modBase, int trackId, const cha
 	// the file itself does not tell you, and the slot has to be allocated for the bytes
 	// XACT will actually be handed.
 	DWORD fileSize = 0;
-	unsigned char* pacBytes = LoadPacBytes(physicalPath, &fileSize);
-	if (!pacBytes || fileSize == 0) {
+	bool pacCompressed = false;
+	if (!PeekPacSize(physicalPath, &fileSize, &pacCompressed) || fileSize == 0) {
 		LogMusic("MusicManager: FAIL - Cannot read physical BGM file: %s\n", physicalPath);
-		free(pacBytes);
 		return false;
 	}
 
@@ -1987,7 +2213,6 @@ bool MusicManager::PlayTrackPhysically(uintptr_t modBase, int trackId, const cha
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER) {
 		LogMusic("MusicManager: RegisterBgm CRASHED! Exception 0x%08X\n", GetExceptionCode());
-		free(pacBytes);
 		return false;
 	}
 
@@ -1995,13 +2220,14 @@ bool MusicManager::PlayTrackPhysically(uintptr_t modBase, int trackId, const cha
 	void* soundObj = getSoundObj((void*)soundSlotMgrAddr, BGM_SLOT_INDEX);
 	if (!soundObj) {
 		LogMusic("MusicManager: FAIL - GetSoundObjectPtr returned null\n");
-		free(pacBytes);
 		return false;
 	}
 
-	memcpy(soundObj, pacBytes, fileSize);
-	free(pacBytes);
-	LogMusic("MusicManager: Copied %d BGM bytes into slot buffer %p\n", fileSize, soundObj);
+	if (!ReadPacInto(physicalPath, pacCompressed, (unsigned char*)soundObj, fileSize)) {
+		LogMusic("MusicManager: FAIL - Could not read %s into the slot buffer\n", physicalPath);
+		return false;
+	}
+	LogMusic("MusicManager: Read %d BGM bytes into slot buffer %p\n", fileSize, soundObj);
 
 	// Parse the FPAC container to locate the .xsb (Sound Bank) and .xwb (Wave
 	// Bank) streams. Walks the file table so it works for ANY filename length
@@ -2146,32 +2372,19 @@ bool MusicManager::PlayTrackPhysically(uintptr_t modBase, int trackId, const cha
 		LogMusic("MusicManager: Failed to write presentedId to audioManager + 0x1690\n");
 	}
 
-	// Sync game menu cursor state (also the supported anchor, never a raw vs/old id)
-	if (MusicManager::s_musicSelectX) *MusicManager::s_musicSelectX = presentedId;
-	if (MusicManager::s_musicSelectY) *MusicManager::s_musicSelectY = 0;
-
-	// Restore audioManager BGM slot 0 to its native (active) state.
-	// We deactivated it in STEP 1 to prevent race conditions during loading/registration.
-	// The game's training mode position reset checks if this slot is active.
-	__try {
-		if (m_audioSlot0Captured) {
-			*(int*)(audioMgrAddr + 0x118 + 0x00) = m_origSlot0Active;
-			*(int*)(audioMgrAddr + 0x118 + 0x04) = m_origSlot0State;
-		}
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER) {
-		LogMusic("MusicManager: Failed to restore Slot 0 active status\n");
-	}
+	// Sync the game's menu cursor to the supported anchor (never a raw vs/old id). The
+	// cursor is a row/column, so it is moved to wherever that track sits.
+	MusicSelectMenu::SelectTrack(presentedId);
 
 	m_songStartTime = std::chrono::steady_clock::now();
 	LogMusic("MusicManager: PlayTrackPhysically completed\n");
 	return true;
 }
 
-bool MusicManager::PlayTrack(int trackId, bool force) {
-	LogMusic("MusicManager: PlayTrack(%d)\n", trackId);
+bool MusicManager::PlayTrack(int trackId, bool force, const char* reason) {
+	LogMusic("MusicManager: PlayTrack(%d) reason=%s\n", trackId, reason ? reason : "other");
 
-	HMODULE hMod = GetModuleHandleA("BBCF.exe");
+	HMODULE hMod = GetModuleHandleA(nullptr);
 	if (!hMod) {
 		LogMusic("MusicManager: PlayTrack(%d) - FAIL: BBCF.exe module not found\n", trackId);
 		return false;
@@ -2196,22 +2409,7 @@ bool MusicManager::PlayTrack(int trackId, bool force) {
 
 	LogMusic("MusicManager: Changing BGM from %d to %d (%s)\n", m_currentTrackId, trackId, bgmName);
 
-	// Capture the native audioManager BGM slot 0 state ONCE, before we ever
-	// deactivate it (PlayTrackPhysically STEP 1 does), so scene exit can restore
-	// it and the game's native Character Select BGM init finds an active slot.
-	if (!m_audioSlot0Captured) {
-		__try {
-			uintptr_t audioMgrAddr = modBase + AUDIO_MGR_RVA;
-			m_origSlot0Active = *(int*)(audioMgrAddr + 0x118 + 0x00);
-			m_origSlot0State  = *(int*)(audioMgrAddr + 0x118 + 0x04);
-			m_audioSlot0Captured = true;
-			LogMusic("MusicManager: Captured native audioMgr slot0 (active=%d, state=%d)\n",
-				m_origSlot0Active, m_origSlot0State);
-		}
-		__except (EXCEPTION_EXECUTE_HANDLER) {}
-	}
-
-	if (!PlayTrackPhysically(modBase, trackId, bgmName, &m_currentTrackDurationFrames, m_anchorTrackId)) {
+	if (!PlayTrackPhysicallyGuarded(modBase, trackId, bgmName, &m_currentTrackDurationFrames, m_anchorTrackId)) {
 		LogMusic("MusicManager: PlayTrackPhysically failed\n");
 		return false;
 	}
@@ -2235,6 +2433,72 @@ bool MusicManager::PlayTrack(int trackId, bool force) {
 	if (m_currentTrack) {
 		LogMusic("MusicManager: Track = \"%s\"\n", m_currentTrack->name.c_str());
 	}
+
+	// Everything a desync report needs about this change in one line, and handed to the
+	// desync log so a checksum mismatch can name the last change before it.
+	char blocks[96];
+	FormatPlayerSetupBlocks(blocks, sizeof(blocks));
+	char diag[320];
+	sprintf_s(diag, sizeof(diag),
+		"track %d (%s, %s) reason=%s online=%d matchState=%d sessionFrame=%d %s",
+		trackId, bgmName, TrackKind(trackId, bgmName), reason ? reason : "other",
+		(g_interfaces.pRoomManager && g_interfaces.pRoomManager->IsRoomFunctional()) ? 1 : 0,
+		m_lastMatchState, DesyncDiagnostics::GetSessionFrame(), blocks);
+	LogMusic("[Jukebox] changed to %s\n", diag);
+	DesyncDiagnostics::NoteMusicChange(diag);
+	return true;
+}
+
+// The "BGM slot 0" fields at AUDIO_MGR_RVA + 0x118 are really the start of the per-player
+// setup blocks (0x710 bytes each, ctor 0x47CBC0): +0 is read by IsPlayerActive (0x47DF90,
+// == 1) during battle char setup, +4 by script-VM queries. The mod writes P1's, so the
+// values go in every Jukebox log line, both players, as active/state/+0x10.
+static void FormatPlayerSetupBlocks(char* buf, size_t size) {
+	int v[6] = { -99, -99, -99, -99, -99, -99 };
+	__try {
+		const uintptr_t base = (uintptr_t)GetModuleHandleA(nullptr) + AUDIO_MGR_RVA + 0x118;
+		for (int p = 0; p < 2; p++) {
+			const uintptr_t block = base + (uintptr_t)p * 0x710;
+			v[p * 3 + 0] = *(int*)(block + 0x00);
+			v[p * 3 + 1] = *(int*)(block + 0x04);
+			v[p * 3 + 2] = *(int*)(block + 0x10);
+		}
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {}
+	sprintf_s(buf, size, "p1Setup=%d/%d/%d p2Setup=%d/%d/%d", v[0], v[1], v[2], v[3], v[4], v[5]);
+}
+
+const char* MusicManager::TrackKind(int trackId, const char* bgmName) const {
+	if (bgmName && strncmp(bgmName, "BBCFIM_Music/", 13) == 0) return "replacement";
+	if (m_customTrackSource.count(trackId)) return "custom";
+	return "game";
+}
+
+std::string MusicManager::DescribeForDiagnostics() const {
+	static const char* kRotation[] = { "random", "sequential", "shuffle" };
+	static const char* kChoice[] = { "charselect-track", "next-playlist-track", "last-played-track" };
+	const int rotation = (int)m_rotationMode;
+	const int start = (int)m_matchStartTrackChoice;
+	const int rematch = (int)m_rematchTrackChoice;
+	const char* currentName = GetBgmFilename(m_currentTrackId);
+
+	char blocks[96];
+	FormatPlayerSetupBlocks(blocks, sizeof(blocks));
+	char buf[480];
+	sprintf_s(buf, sizeof(buf),
+		"rotation=%s (%s) repeatSingle=%d matchStart=%s rematch=%s enabledTracks=%d customTracks=%d "
+		"replacementsActive=%d playing=%d (%s, %s) controlling=%d %s",
+		m_enabled ? "on" : "off",
+		(rotation >= 0 && rotation < 3) ? kRotation[rotation] : "?",
+		m_repeatSingle ? 1 : 0,
+		(start >= 0 && start < 3) ? kChoice[start] : "?",
+		(rematch >= 0 && rematch < 3) ? kChoice[rematch] : "?",
+		(int)GetEnabledTracks().size(), m_customTrackCount.load(),
+		BgmReplacementManager::GetInstance().GetActiveCount(),
+		m_currentTrackId, currentName ? currentName : "?",
+		currentName ? TrackKind(m_currentTrackId, currentName) : "?",
+		IsControllingBgm() ? 1 : 0, blocks);
+	return buf;
 }
 
 bool MusicManager::PreviewPac(const std::string& relPathNoExt, const std::string& cueName) {
@@ -2244,25 +2508,15 @@ bool MusicManager::PreviewPac(const std::string& relPathNoExt, const std::string
 		return false;
 	}
 
-	HMODULE hMod = GetModuleHandleA("BBCF.exe");
+	HMODULE hMod = GetModuleHandleA(nullptr);
 	if (!hMod) return false;
 	const uintptr_t modBase = (uintptr_t)hMod;
-
-	if (!m_audioSlot0Captured) {
-		__try {
-			const uintptr_t audioMgrAddr = modBase + AUDIO_MGR_RVA;
-			m_origSlot0Active = *(int*)(audioMgrAddr + 0x118 + 0x00);
-			m_origSlot0State  = *(int*)(audioMgrAddr + 0x118 + 0x04);
-			m_audioSlot0Captured = true;
-		}
-		__except (EXCEPTION_EXECUTE_HANDLER) {}
-	}
 
 	LogMusic("MusicManager: PreviewPac path=\"%s\" cue=\"%s\"\n",
 		relPathNoExt.c_str(), cueName.c_str());
 
 	int durationFrames = 0;
-	if (!PlayTrackPhysically(modBase, -1, relPathNoExt.c_str(), &durationFrames,
+	if (!PlayTrackPhysicallyGuarded(modBase, -1, relPathNoExt.c_str(), &durationFrames,
 			m_anchorTrackId, cueName.c_str())) {
 		LogMusic("MusicManager: PreviewPac FAILED for \"%s\"\n", relPathNoExt.c_str());
 		return false;
@@ -2282,13 +2536,21 @@ bool MusicManager::PreviewPac(const std::string& relPathNoExt, const std::string
 }
 
 void MusicManager::PlayNextTrack() {
+    // Only inside a match, like PreviewPac. Out of one (main menu, character select) this
+    // takes the game's BGM slot over with a non-native track, and the next character select
+    // is built on that state: it comes up with no cursor and takes no input (2026-10-08,
+    // main menu -> Training). The button and F11 are the only callers.
+    if (!IsInMatch()) {
+        LogMusic("MusicManager: PlayNextTrack ignored - the Jukebox only plays inside a match\n");
+        return;
+    }
     // Pick the next track according to the current rotation mode.
     int nextTrackId = SelectNextTrack();
     if (nextTrackId < 0) {
         LogMusic("MusicManager: PlayNextTrack - no enabled tracks\n");
         return;
     }
-    PlayTrack(nextTrackId);
+    PlayTrack(nextTrackId, false, "next-track");
 }
 
 void MusicManager::ShufflePlaylist() {
@@ -2390,7 +2652,7 @@ void MusicManager::DetectSceneExitAndUnload() {
 void MusicManager::UnloadCustomBgm() {
     if (!m_customBgmLoaded) return; // nothing we took over; safe no-op
 
-    HMODULE hMod = GetModuleHandleA("BBCF.exe");
+    HMODULE hMod = GetModuleHandleA(nullptr);
     if (hMod) {
         uintptr_t modBase = (uintptr_t)hMod;
         uintptr_t audioMgrAddr = modBase + AUDIO_MGR_RVA;
@@ -2424,9 +2686,8 @@ void MusicManager::UnloadCustomBgm() {
         }
     }
 
-    // Reset music-select cursors to the initially-selected anchor track.
-    if (s_musicSelectX) *s_musicSelectX = m_anchorTrackId;
-    if (s_musicSelectY) *s_musicSelectY = 0;
+    // Put the music-select cursor back on the initially-selected anchor track.
+    MusicSelectMenu::SelectTrack(m_anchorTrackId);
 
     // Reset internal rotation state so re-entering the match re-arms cleanly.
     m_customBgmLoaded = false;
@@ -2446,7 +2707,7 @@ void MusicManager::UnloadCustomBgm() {
 void MusicManager::RestoreAnchorForSceneExit() {
     if (!m_customBgmLoaded) return; // nothing we took over; safe no-op
 
-    HMODULE hMod = GetModuleHandleA("BBCF.exe");
+    HMODULE hMod = GetModuleHandleA(nullptr);
     if (!hMod) return;
     uintptr_t modBase = (uintptr_t)hMod;
 
@@ -2463,7 +2724,7 @@ void MusicManager::RestoreAnchorForSceneExit() {
     // the game's Character Select transition reads a supported track and shows
     // the original song pre-selected (as if the playlist never cycled).
     int anchorDuration = 0;
-    bool restored = PlayTrackPhysically(modBase, m_anchorTrackId, anchorName, &anchorDuration, m_anchorTrackId);
+    bool restored = PlayTrackPhysicallyGuarded(modBase, m_anchorTrackId, anchorName, &anchorDuration, m_anchorTrackId);
     if (restored) {
         LogMusic("MusicManager: Restored anchor track %d (%s) for scene exit\n",
             m_anchorTrackId, anchorName);
@@ -2510,7 +2771,7 @@ void MusicManager::RestoreNativeBgmForMatchEnd() {
     // banks reference their data; freeing it underneath a live bank is what
     // killed the audio clock and black-screened the summary). One buffer is
     // leaked per such scene exit — acceptable; rotations recycle theirs.
-    HMODULE hMod = GetModuleHandleA("BBCF.exe");
+    HMODULE hMod = GetModuleHandleA(nullptr);
     if (!hMod) return;
     uintptr_t soundSlotMgrAddr = (uintptr_t)hMod + SOUND_SLOT_MGR_RVA;
     __try {
@@ -2530,7 +2791,7 @@ void MusicManager::ClearBgmForSceneExit() {
         return;
     }
 
-    HMODULE hMod = GetModuleHandleA("BBCF.exe");
+    HMODULE hMod = GetModuleHandleA(nullptr);
     if (!hMod) return;
     uintptr_t modBase = (uintptr_t)hMod;
     uintptr_t audioMgrAddr = modBase + AUDIO_MGR_RVA;
@@ -2560,22 +2821,12 @@ void MusicManager::ClearBgmForSceneExit() {
         *(int*)(soundSlotMgrAddr + SCRATCH_SLOT * 8 + 4) = 0;
         // Present the selectable anchor id to the game-facing state.
         *(int*)(audioMgrAddr + 0x1690) = m_anchorTrackId;
-        // Restore audioManager BGM slot 0 to its native (active) state. The mod
-        // deactivated it on every play; the game's native Character Select BGM
-        // init needs it active to (re)load the original track. voice = -1 so the
-        // native reload assigns a fresh cue (the old one was destroyed).
-        if (m_audioSlot0Captured) {
-            *(int*)(audioMgrAddr + 0x118 + 0x00) = m_origSlot0Active;
-            *(int*)(audioMgrAddr + 0x118 + 0x04) = m_origSlot0State;
-            *(int*)(audioMgrAddr + 0x118 + 0x10) = -1;
-        }
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {
         LogMusic("MusicManager: Exception during ClearBgmForSceneExit (continuing)\n");
     }
 
-    if (s_musicSelectX) *s_musicSelectX = m_anchorTrackId;
-    if (s_musicSelectY) *s_musicSelectY = 0;
+    MusicSelectMenu::SelectTrack(m_anchorTrackId);
 
     m_customBgmLoaded = false;
     m_modControllingBgm = false;
@@ -2678,6 +2929,10 @@ void MusicManager::SavePreferences() {
             file << entry.first << "=0\n";
     }
 
+    file << "\n[RecentPlaylists]\n";
+    for (size_t i = 0; i < m_recentPlaylists.size(); ++i)
+        file << i << "=" << m_recentPlaylists[i] << "\n";
+
     file << "\n[Settings]\n";
     file << "Enabled=" << (m_enabled ? "1" : "0") << "\n";
 
@@ -2728,7 +2983,10 @@ void MusicManager::LoadPreferences() {
         std::string key = line.substr(0, eqPos);
         std::string value = line.substr(eqPos + 1);
 
-        if (section == "CategoryExpanded") {
+        if (section == "RecentPlaylists") {
+            if (!value.empty() && std::find(m_recentPlaylists.begin(), m_recentPlaylists.end(), value) == m_recentPlaylists.end())
+                m_recentPlaylists.push_back(value);
+        } else if (section == "CategoryExpanded") {
             if (!key.empty() && key[0] != ';')
                 m_categoryExpanded[key] = (value == "1");
         } else if (section == "CustomTrackVolume") {
@@ -2783,3 +3041,264 @@ void MusicManager::ResetPreferences() {
     LOG(2, "MusicManager: Preferences reset - all tracks enabled\n");
 }
 
+
+// ---------------------------------------------------------------------------------------
+// Playlists
+// ---------------------------------------------------------------------------------------
+
+namespace {
+    const char* const kPlaylistKind = "jukebox playlist";
+    // The replacement setup a playlist carries lives in sections with this prefix, apart
+    // from the playlist's own "Replacements" (which of them are ticked in the Jukebox).
+    const char* const kPlaylistSetupPrefix = "Music";
+}
+
+bool MusicManager::ExportPlaylist(const std::string& path) {
+    if (IsPlaylistBusy()) return false;
+
+    MusicPackage::Manifest manifest;
+    manifest.Add("Package", "Kind", kPlaylistKind);
+    manifest.Add("Package", "Format", "1");
+    manifest.Add("Package", "Name", MusicPackage::StemOf(path));
+
+    manifest.Add("Settings", "Enabled", m_enabled ? "1" : "0");
+    manifest.Add("Settings", "RotationMode", m_rotationMode == MusicRotationMode::Sequential ? "1" : "2");
+    manifest.Add("Settings", "RepeatSingle", m_repeatSingle ? "1" : "0");
+    manifest.Add("Settings", "MatchStartTrack", std::to_string((int)m_matchStartTrackChoice));
+    manifest.Add("Settings", "RematchTrack", std::to_string((int)m_rematchTrackChoice));
+    for (const auto& entry : m_categoryExpanded) {
+        if (!entry.second) manifest.Add("CollapsedCategories", entry.first, "1");
+    }
+
+    std::vector<MusicPackage::SongFile> songs;
+    auto& replacements = BgmReplacementManager::GetInstance();
+    for (const auto& track : m_tracks) {
+        const bool enabled = IsTrackEnabled(track.id);
+        if (track.id < kCustomTrackIdBase) {
+            manifest.Add("NativeTracks", std::to_string(track.id), enabled ? "1" : "0");
+        } else if (IsCustomTrackId(track.id)) {
+            const std::string source = GetCustomTrackSourceName(track.id);
+            if (source.empty()) continue;
+            const int n = (int)songs.size() + 1;
+            songs.push_back({ GamePath("data/Sound/BGM/custom/" + source), MusicPackage::ArchiveNameFor(n, source) });
+            manifest.Add("Songs", std::to_string(n), source);
+            manifest.Add("SongEnabled", std::to_string(n), enabled ? "1" : "0");
+            const float volume = GetCustomTrackVolumeDb(track.id);
+            if (volume != 0.0f) manifest.Add("SongVolume", std::to_string(n), std::to_string(volume));
+        } else if (const BgmReplaceableTrack* replaced = replacements.FindTrack(GetReplacementTableIndex(track.id))) {
+            manifest.Add("Replacements", replaced->baseName, enabled ? "1" : "0");
+        }
+    }
+
+    // The music replacements, songs and all: a Jukebox track that is a replacement has no
+    // audio of its own, so without them a playlist would play the originals anywhere else.
+    const int customSongs = (int)songs.size();
+    manifest.Add("Package", "HasMusicSetup", "1");
+    replacements.WriteSetup(manifest, songs, kPlaylistSetupPrefix);
+
+    m_playlistPath = path;
+    m_playlistProgress = std::make_shared<MusicPackage::Progress>();
+    m_playlistExport = MusicPackage::WriteAsync(path, manifest, songs, kPlaylistKind, m_playlistProgress);
+    LogMusic("MusicManager: Saving playlist \"%s\" with %d custom song(s) and %d replacement song(s)\n",
+        path.c_str(), customSongs, (int)songs.size() - customSongs);
+    return true;
+}
+
+bool MusicManager::ImportPlaylist(const std::string& path) {
+    if (IsPlaylistBusy()) return false;
+    m_playlistPath = path;
+    std::string customDir = GamePath("data/Sound/BGM/custom");
+    std::replace(customDir.begin(), customDir.end(), '/', '\\');
+    const std::string stem = MusicPackage::StemOf(path);
+    m_playlistProgress = std::make_shared<MusicPackage::Progress>();
+    m_playlistImport = MusicPackage::ReadAsync(path, kPlaylistKind, [customDir, stem](const MusicPackage::Manifest& manifest) {
+        // Jukebox songs into the custom folder; replacement songs into a folder of their
+        // own, where the custom-folder scan does not turn them into Jukebox songs as well.
+        std::map<std::string, std::string> destinations;
+        for (const auto& entry : manifest.Section("Songs"))
+            destinations[MusicPackage::ArchiveNameFor(atoi(entry.first.c_str()), entry.second)] =
+                customDir + "\\" + MusicPackage::SafeFileName(entry.second);
+        BgmReplacementManager::AddSetupDestinations(manifest, kPlaylistSetupPrefix, stem, destinations);
+        return destinations;
+    }, m_playlistProgress);
+    LogMusic("MusicManager: Loading playlist \"%s\"\n", path.c_str());
+    return true;
+}
+
+MusicManager::PlaylistProgress MusicManager::GetPlaylistProgress() const {
+    PlaylistProgress progress;
+    const bool packageRunning = m_playlistExport.valid() || m_playlistImport.valid();
+    if (packageRunning && m_playlistProgress) {
+        progress.stage = m_playlistExport.valid() ? PlaylistProgress::Saving : PlaylistProgress::Unpacking;
+        progress.done = m_playlistProgress->doneFiles.load();
+        progress.total = m_playlistProgress->totalFiles.load();
+        progress.fraction = m_playlistProgress->Fraction();
+        return progress;
+    }
+    if (m_playlistWaitingForSongs) {
+        progress.stage = PlaylistProgress::CustomSongs;
+        progress.done = m_customMusicCurrent.load();
+        progress.total = m_customMusicTotal.load();
+        progress.fraction = GetCustomMusicProgress();
+        return progress;
+    }
+    auto& replacements = BgmReplacementManager::GetInstance();
+    if (m_playlistConvertingReplacements && replacements.IsBusy()) {
+        progress.stage = PlaylistProgress::Replacements;
+        replacements.GetBatchCounts(progress.done, progress.total);
+        progress.fraction = replacements.GetBatchProgress();
+    }
+    return progress;
+}
+
+void MusicManager::PollPlaylistJobs() {
+    if (m_playlistConvertingReplacements && !BgmReplacementManager::GetInstance().IsBusy())
+        m_playlistConvertingReplacements = false;
+
+    if (m_playlistExport.valid() &&
+        m_playlistExport.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+        const MusicPackage::WriteResult result = m_playlistExport.get();
+        const std::string name = MusicPackage::FileNameOf(m_playlistPath);
+        if (!result.ok) {
+            SetPlaylistMessage("Could not save the playlist: " + result.error, false);
+        } else {
+            RememberRecentPlaylist(m_playlistPath);
+            SavePreferences();
+            SetPlaylistMessage(result.missingSongs.empty()
+                ? "Saved " + name + " (" + std::to_string(result.songsWritten) + " song file(s) included)."
+                : "Saved " + name + ", leaving out " + std::to_string(result.missingSongs.size()) + " song(s) no longer on disk.",
+                result.missingSongs.empty());
+        }
+    }
+
+    // A rescan asked for while another was still running: start it once that one is done.
+    if (m_playlistRescanQueued && !m_customMusicLoading) {
+        m_playlistRescanQueued = false;
+        RescanCustomMusic();
+    }
+
+    if (!m_playlistImport.valid() ||
+        m_playlistImport.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+        return;
+    }
+    const MusicPackage::ReadResult result = m_playlistImport.get();
+    const std::string name = MusicPackage::FileNameOf(m_playlistPath);
+    if (!result.ok) {
+        SetPlaylistMessage("Could not load " + name + ": " + result.error, false);
+        return;
+    }
+    const MusicPackage::Manifest& manifest = result.manifest;
+
+    m_enabled = manifest.Get("Settings", "Enabled", m_enabled ? "1" : "0") == "1";
+    m_rotationMode = manifest.Get("Settings", "RotationMode", "1") == "1" ? MusicRotationMode::Sequential : MusicRotationMode::Shuffle;
+    m_repeatSingle = manifest.Get("Settings", "RepeatSingle", "0") == "1";
+    m_matchStartTrackChoice = ParseMatchTrackChoice(manifest.Get("Settings", "MatchStartTrack", "0"), m_matchStartTrackChoice);
+    m_rematchTrackChoice = ParseMatchTrackChoice(manifest.Get("Settings", "RematchTrack", "0"), m_rematchTrackChoice);
+    m_categoryExpanded.clear();
+    for (const auto& entry : manifest.Section("CollapsedCategories")) {
+        if (entry.second == "1") m_categoryExpanded[entry.first] = false;
+    }
+
+    // Native tracks: only ids this build knows, so a playlist from a newer build cannot
+    // invent rows.
+    for (const auto& entry : manifest.Section("NativeTracks")) {
+        const int id = atoi(entry.first.c_str());
+        if (id >= 0 && id < kCustomTrackIdBase)
+            m_trackEnabled[id] = entry.second == "1";
+    }
+
+    // The music replacements the playlist was saved with, exactly. A playlist from before
+    // they were carried leaves the current ones alone.
+    auto& replacements = BgmReplacementManager::GetInstance();
+    std::string setupNote;
+    if (manifest.Get("Package", "HasMusicSetup") == "1") {
+        const BgmReplacementManager::SetupResult setup = replacements.ApplySetup(result, kPlaylistSetupPrefix, true);
+        m_playlistConvertingReplacements = replacements.IsBusy();
+        setupNote = std::to_string(setup.applied) + " music replacement(s)";
+        if (setup.skipped > 0)
+            setupNote += " (" + std::to_string(setup.skipped) + " skipped: tracks not on this copy of the game)";
+    }
+    m_playlistSetupNote = setupNote;
+
+    // Replacements are named by the track they stand in for. Every replacement id gets an
+    // answer, listed or not, so one assigned after this load also follows the playlist.
+    for (const auto& track : replacements.GetTracks()) {
+        const std::string listed = manifest.Get("Replacements", track.baseName);
+        m_trackEnabled[kReplacementTrackIdBase + track.tableIndex] = listed == "1";
+    }
+
+    // Custom songs: the file name each landed under (it can differ from the one in the
+    // playlist when the custom folder already had another song by that name).
+    m_pendingPlaylistSongs.clear();
+    for (const auto& entry : manifest.Section("Songs")) {
+        auto it = result.extracted.find(MusicPackage::ArchiveNameFor(atoi(entry.first.c_str()), entry.second));
+        if (it == result.extracted.end()) continue;
+        const std::string fileName = MusicPackage::FileNameOf(it->second);
+        m_pendingPlaylistSongs[fileName] = manifest.Get("SongEnabled", entry.first, "1") == "1";
+        const std::string volume = manifest.Get("SongVolume", entry.first);
+        if (!volume.empty()) m_customTrackVolume[fileName] = (float)atof(volume.c_str());
+        else m_customTrackVolume.erase(fileName);
+    }
+
+    RememberRecentPlaylist(m_playlistPath);
+    SavePreferences();
+
+    // The songs only get ids once the custom folder has been scanned again.
+    m_playlistWaitingForSongs = true;
+    if (m_customMusicLoading) {
+        m_playlistRescanQueued = true;
+    } else {
+        RescanCustomMusic();
+    }
+    LogMusic("MusicManager: Playlist \"%s\" applied; %d custom song(s) waiting for the rescan\n",
+        m_playlistPath.c_str(), (int)m_pendingPlaylistSongs.size());
+}
+
+void MusicManager::ApplyPendingPlaylistSongs() {
+    m_playlistWaitingForSongs = false;
+    int ticked = 0;
+    for (const auto& row : m_customTrackRows) {
+        auto it = m_pendingPlaylistSongs.find(GetCustomTrackSourceName(row.id));
+        const bool enabled = it != m_pendingPlaylistSongs.end() && it->second;
+        m_trackEnabled[row.id] = enabled;
+        if (enabled) ++ticked;
+    }
+    m_pendingPlaylistSongs.clear();
+    if (m_rotationMode == MusicRotationMode::Shuffle) ShufflePlaylist();
+    SavePreferences();
+    // No count of ticked tracks: replacements still converting join the list a moment
+    // later, so any total taken now is short.
+    std::string message = "Loaded " + MusicPackage::FileNameOf(m_playlistPath) + ": " +
+        std::to_string(ticked) + " custom song(s)";
+    if (!m_playlistSetupNote.empty())
+        message += " and " + m_playlistSetupNote;
+    m_playlistSetupNote.clear();
+    SetPlaylistMessage(message + ".", true);
+}
+
+void MusicManager::RememberRecentPlaylist(const std::string& path) {
+    m_recentPlaylists.erase(std::remove_if(m_recentPlaylists.begin(), m_recentPlaylists.end(),
+        [&](const std::string& p) { return _stricmp(p.c_str(), path.c_str()) == 0; }), m_recentPlaylists.end());
+    m_recentPlaylists.insert(m_recentPlaylists.begin(), path);
+    if (m_recentPlaylists.size() > 10) m_recentPlaylists.resize(10);
+}
+
+void MusicManager::ForgetRecentPlaylist(const std::string& path) {
+    m_recentPlaylists.erase(std::remove(m_recentPlaylists.begin(), m_recentPlaylists.end(), path), m_recentPlaylists.end());
+    SavePreferences();
+}
+
+void MusicManager::SetPlaylistMessage(const std::string& message, bool ok) {
+    LogMusic("MusicManager: %s\n", message.c_str());
+    m_playlistMessage = message;
+    m_playlistMessageOk = ok;
+    m_hasPlaylistMessage = true;
+}
+
+bool MusicManager::ConsumePlaylistMessage(std::string& message, bool& ok) {
+    if (!m_hasPlaylistMessage) return false;
+    message = m_playlistMessage;
+    ok = m_playlistMessageOk;
+    m_hasPlaylistMessage = false;
+    return true;
+}

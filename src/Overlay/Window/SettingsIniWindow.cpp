@@ -1,5 +1,7 @@
 #include "SettingsIniWindow.h"
 
+#include "ProfileRestorePanel.h"
+
 #include "Core/HotkeyManager.h"
 #include "Core/Localization.h"
 #include "Core/logger.h"
@@ -39,6 +41,7 @@ namespace {
 		{ "Notifications", "Notifications", "Interface", "The small messages the mod pops up in the corner (palette loaded, update available, room link copied). Turn off if you find them distracting." },
 		{ "CheckUpdates", "Check for updates", "Interface", "Checks once at startup whether a newer version of the mod has been released, and tells you if so. It never installs anything without asking." },
 		{ "ShowHudWhenReplayPaused", "Keep input display on replay pause", "Replay Playback", "Pausing a replay normally makes the game hide its input display - the button columns down both sides and the two stick-and-button panels - which is exactly when you most want to read them. Turn this on to leave them on screen. Only affects Replay Theater, and pausing still pauses." },
+		{ "ShowHudWhenTrainingPaused", "Keep input display while frozen", "Training", "The game hides its input display while it is frozen or paused - the button columns down both sides and the two stick-and-button panels. Turn this on to leave them on screen, like Replay Theater does with the mod. Only affects Training, and pausing still pauses." },
 		{ "GenerateDebugLogs", "Generate debug logs", "Debug", "Writes a detailed DEBUG.txt log next to the game. Leave this on: if anything ever goes wrong, that file is what lets the mod's developers work out why. It costs almost nothing." },
 		{ "TriggerTimingProbe", "Trigger timing probe", "Debug", "For measuring, not for play. Every time the training dummy gets up, techs, rolls, recovers from a stagger, escapes a throw or blocks, the dummy presses A and B on alternate frames and DEBUG.txt records the first frame a move came out, next to the frame the mod predicted. Dummy-action triggers do not fire while this is on. Leave it off." },
 		{ "CrashDumpDetail", "Crash dump detail", "Debug", "How much of the game's memory a crash dump captures. Medium is the right answer almost always - it keeps the registers, the stack and the objects the crash touched, and produces a file small enough to actually send. Full captures all of the game's memory, which is hundreds of megabytes of textures nobody will read; only pick it if a developer asks you to." },
@@ -52,7 +55,13 @@ namespace {
 		{ "DCodeAutoRelogin", "Recover lost ranked progress", "Ranked", "The game signs in to Arc System Works' profile server once at launch. If that sign-in stops being accepted mid-session, your D-Code disappears and every match you play afterwards is thrown away when you close the game, with no warning. This signs back in so your progress keeps saving. Leave it on." },
 		{ "DCodeRetryOnRejection", "Keep loading the D-Code while signing back in", "Ranked", "When the profile server rejects the sign-in mid-download, the game gives up on that D-Code and the match screen goes on without it. This keeps the download marked as in progress, signs back in, and downloads again, so the D-Code shows up a few seconds later instead of never. Leave it on." },
 		{ "DCodeForceSessionWedge", "Break profile sign-in (testing)", "Debug", "TESTING ONLY. Deliberately invalidates your profile server sign-in once per launch, to check that the recovery above works. Turning this on will cost you any progress earned before it recovers. There is no reason to enable it unless a developer asked you to." },
+		{ "ProfileSyncRewrite", "Protect your network profile", "Ranked", "When the game cannot download your network profile it says you have none and offers to create a new one, which wipes your real profile. This retries instead, and never lets an empty profile be uploaded over yours. Leave it on." },
+		{ "ProfileBackup", "Back up your network profile", "Ranked", "Keeps an encrypted copy of your network profile, refreshed every time the server confirms it. It is only used if the server ever says it has no profile for you at all. Leave it on." },
+		{ "ProfileSyncTestFailures", "Fail profile downloads (testing)", "Debug", "TESTING ONLY. Makes the next N network profile downloads fail, to check the retries and the retry dialog. Leave at 0." },
 		{ "ShowRankedProgress", "Show ranked progress", "Ranked", "Shows a small overlay with your ranked stats while you are in ranked." },
+		{ "ConnectionIcons", "Show connection icons", "Connection icons", "During online matches, shows a small PC icon and a connection icon (Wi-Fi or wired) for each player, green when fine, orange when borderline, red when it is the cause of lag, grey when unknown. Hover one for the numbers. The other player's icons need them to run this mod too." },
+		{ "ConnectionIconsSize", "Connection icon size", "Connection icons", "Height of each connection icon in pixels (12 to 256). Easier: drag the corner of any icon, all four follow." },
+		{ "ConnectionIconsLocked", "Lock connection icon positions", "Connection icons", "Stops the icons from being moved or resized by accident. Also in the PC & connection stats window (Ctrl+F2)." },
 		{ "ShowSquareColorProgress", "Show net colour progress", "Ranked", "Shows how close you are to the next net colour (the coloured square next to your name)." },
 		{ "ShowRankedPrediction", "Show ranked prediction", "Ranked", "Before a ranked match, shows how much rank you stand to gain or lose." },
 		{ "RankedProgressShowMatches", "Show match count", "Ranked", "Include your total number of matches in the ranked overlay." },
@@ -78,12 +87,23 @@ namespace {
 		{ "RankedListSortMode", "Ranked list sort mode", "Ranked list", "How the ranked player list is ordered." },
 		{ "RankedStaleRoomDetect", "Catch stale ranked rooms", "Ranked list", "Sometimes clicking a ranked player shows a 'match found' with two other people already marked OK and nothing ever starts. That host's game is still holding an old match. This notices it as soon as you join, hides that host for a while and tells you, instead of leaving you waiting two minutes. Leave it on." },
 		{ "RankedStaleRoomAutoLeave", "Auto-leave stale ranked rooms", "Ranked list", "When a stale room is caught (see above), also back out of it automatically instead of waiting for you to cancel. Experimental; leave it off unless a developer asked you to try it." },
+		{ "LobbyFixes", "Lobby fixes", "Ranked list", "Fixes for the game's own online lobby code: searches no longer list rooms and ranked players that are already full, every player in the list gets a connection rating instead of some staying blank until you search again, a late 'room closed' or 'room info' message from a room you already left can no longer kick you out of or scramble the room you are in now, and a stuck profile upload before a ranked match times out instead of hanging. Works with players who do not have the mod. Leave it on." },
+		{ "LobbyTrace", "Lobby trace log", "Ranked list", "Writes what the online lobby system does (searches, joins, connections, the game's lobby messages, errors) to DEBUG.txt, so a failed join or a stuck room can be traced to its cause. Only writes when Generate debug logs is on. It changes nothing in the game." },
 		{ "RankedListNetworkFilter", "Minimum connection quality", "Ranked list", "Hides ranked players whose connection rating to you is below this level. 0 shows everyone. Players whose rating has not been measured yet stay visible until it is." },
 		{ "HideUnmetRequirementRooms", "Hide rooms you cannot join", "Ranked list", "Hides rooms that demand a better connection than yours, so everything left in the list is actually joinable." },
+		{ "ShowPlayerRoomListFilterWindow", "Show player room list config window", "Player room list", "Shows the small sort and filter window next to the player room list. It keeps its own settings, separate from the ranked list's." },
+		{ "ShowPlayerRoomListHiddenPopup", "Show hidden rooms popup", "Player room list", "Remembers whether the \"hidden rooms\" popup was left open, so it comes back next time." },
+		{ "PlayerRoomListSortMode", "Player room list sort mode", "Player room list", "How the player room list is ordered." },
+		{ "PlayerRoomListNetworkFilter", "Minimum connection quality", "Player room list", "Hides rooms whose connection rating to you is below this level. 0 shows everything. Rooms whose rating has not been measured yet stay visible until it is." },
+		{ "PlayerRoomListHideUnmetRequirement", "Hide rooms you cannot join", "Player room list", "Hides rooms that demand a better connection than yours, so everything left in the list is actually joinable." },
 		{ "LoadForeignPalettesToggleDefault", "Show other players' palettes by default", "Palettes", "Whether custom colours made by other players are shown when you start the game. You can still flip this per session from the palette menu." },
 		{ "OnlineInputDelay", "Online input delay (frames)", "Netcode", "How many frames your own inputs are held back in online matches. The game always uses 2. Raising it gives both you and your opponent less rollback and gives you more input lag, which is the trade worth making on a bad connection. It cannot be set below 2, because a lower number does not speed you up - it makes your inputs reach your opponent later and pushes the rollback onto them and onto anyone spectating. Takes effect on your next online match." },
+		{ "LargeAddressSpace", "4 GB mode", "System", "Run the game with 4 GB of memory instead of 2, which stops the game closing when a match or replay loads late in a long session. The mod starts BBCF_IM_4GB.exe, a copy of BBCF.exe with one flag changed; BBCF.exe itself is never modified, so removing the mod runs the normal game again. \"Ask me in-game\" asks once. Takes effect the next time the game starts." },
 		{ "AllowPaletteDownloads", "Let others save your palette", "Palettes", "Whether other players can save the custom colours they see you using. \"Not chosen yet\" means the mod will ask you once in-game." },
 		{ "CustomPalettesInCharSelect", "Show custom colours on character select", "Palettes", "Makes the colour preview on the character select screen use your custom palettes, so it matches what you will actually see in the match. The mod writes a modified copy of one of the game's data files into its own folder to do this - nothing the game shipped is changed. Turn it off if you would rather it did not write that file." },
+		{ "PaletteLegacyIndexToggle", "Old palette refresh method", "Palettes", "Uses the old way of making a custom palette appear: switching the character's colour number back and forth. Only turn this on if a character keeps showing its normal colours with a custom palette selected, and report which character." },
+		{ "FixOnlineMirrorColour", "Fix mirror match colours online", "Palettes", "In an online mirror match, the game moves one player to the next colour, and from colour 12 upward it moves them to colour 1 instead. With this on, they move to the next colour as intended. It only does anything when you are the room host, and everyone in the match sees the same result." },
+		{ "NewControllerSystem", "New controller system", "Controller", "Every keyboard and controller is assigned to Player 1 or Player 2 on the Controllers page, with hot-plug, names and button mapping per device. Turn off to go back to the game's own controller handling and the older options below." },
 		{ "SwapControllerPos", "Swap player 1 and 2 controllers", "Controller", "Swaps which physical controller counts as player 1 and which as player 2. Currently forced off at startup because it can crash the game; turn it on again during a session if you need it." },
 		{ "EnableControllerHooks", "Controller tools", "Controller", "Powers the mod's controller features (assignment, keyboard separation). Turn it off only if you suspect them of causing trouble." },
 		{ "ForceEnableControllerSettingHooks", "Force controller tools on Linux/Steam Deck", "Controller", "The mod switches the controller tools off automatically under Wine/Proton because they misbehave there. This forces them back on, and overrides the platform check on its own - you do not also need to turn Controller tools back on. Unsupported: expect problems, and turn it off again before reporting a bug." },
@@ -249,9 +269,11 @@ namespace {
 		{ "Playback loop",         SPage_Training },
 
 		{ "Netcode",               SPage_Online },
+		{ "Connection icons",      SPage_Online },
 		{ "Lobby",                 SPage_Online },
 		{ "Ranked",                SPage_Online },
 		{ "Ranked list",           SPage_Online },
+		{ "Player room list",      SPage_Online },
 
 		{ "Replay Playback",       SPage_Replays },
 		{ "Replay Database",       SPage_Replays },
@@ -331,6 +353,12 @@ namespace {
 		{ 1, "Player 2 controller" },
 	};
 
+	static const SettingEnumOption kAskOffOnOptions[] = {
+		{ -1, "Ask me in-game" },
+		{ 0, "Off" },
+		{ 1, "On" },
+	};
+
 	static const SettingEnumOption kAskNoYesOptions[] = {
 		{ -1, "Ask me in-game" },
 		{ 0, "No" },
@@ -348,6 +376,7 @@ namespace {
 		{ "FrameHistoryTimeDirection", kFrameHistoryDirectionOptions, _countof(kFrameHistoryDirectionOptions) },
 		{ "CrashDumpDetail", kCrashDumpDetailOptions, _countof(kCrashDumpDetailOptions) },
 		{ "AllowPaletteDownloads", kAskNoYesOptions, _countof(kAskNoYesOptions) },
+		{ "LargeAddressSpace", kAskOffOnOptions, _countof(kAskOffOnOptions) },
 		{ "TakeoverInputSlot", kTakeoverSlotOptions, _countof(kTakeoverSlotOptions) },
 		{ "UploadReplayData", kAskNoYesOptions, _countof(kAskNoYesOptions) },
 		{ "PlatinumVoiceChoice", kPlatinumVoiceChoiceOptions, _countof(kPlatinumVoiceChoiceOptions) },
@@ -509,8 +538,8 @@ namespace {
 	{
 		static const char* const kRestartKeys[] = {
 			"RenderingWidth", "RenderingHeight", "Viewport", "AntiAliasing", "V-sync", "MenuSize",
-			"DinputDllWrapper",
-			"SwapControllerPos", "EnableControllerHooks", "ForceEnableControllerSettingHooks",
+			"DinputDllWrapper", "LargeAddressSpace",
+			"SwapControllerPos", "EnableControllerHooks", "ForceEnableControllerSettingHooks", "NewControllerSystem",
 			"PrimaryKeyboardDeviceId", "IgnoredKeyboardIds", "KeyboardRenameMap", "KeyboardMappings",
 			"SpectatorSyncHooksEnabled",
 			"D3D9IatFallbackHook",
@@ -792,6 +821,11 @@ void SettingsIniWindow::DrawPageBody(bool& restartRowChanged)
 
 		DrawCategoryTable(info.name, restartRowChanged);
 	}
+
+	// Last thing on the last page, collapsed, and never in search results: the pre-update
+	// restore is an escape hatch, not something to stumble on. See ProfileRestorePanel.h.
+	if (m_currentPage == SPage_Advanced)
+		ProfileRestorePanel::Draw();
 }
 
 void SettingsIniWindow::DrawSearchResults(bool& restartRowChanged)
@@ -883,10 +917,14 @@ void SettingsIniWindow::DrawModal()
 		ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f),
 			"Some changes require a restart to take effect.");
 
+	// Bottom left: the folder maintenance buttons. Bottom right: Cancel / Save / Restart.
+	m_maintenance.DrawButtons();
+	ImGui::SameLine();
+
 	const float saveButtonWidth = m_needsRestart ? 150.0f : 120.0f;
 	const float footerWidth = 120.0f + saveButtonWidth + 120.0f + ImGui::GetStyle().ItemSpacing.x * 2.0f;
-	ImGui::SetCursorPosX((std::max)(ImGui::GetStyle().WindowPadding.x,
-		(ImGui::GetWindowWidth() - footerWidth) * 0.5f));
+	ImGui::SetCursorPosX((std::max)(ImGui::GetCursorPosX(),
+		ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - footerWidth));
 
 	if (ImGui::Button("Cancel", ImVec2(120, 0)))
 		ImGui::CloseCurrentPopup();
@@ -934,6 +972,8 @@ void SettingsIniWindow::DrawModal()
 
 	if (ImGui::Button("Restart Game", ImVec2(120, 0)))
 		RestartGame();
+
+	m_maintenance.DrawModals();
 
 	ImGui::EndPopup();
 }

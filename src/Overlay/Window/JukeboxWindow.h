@@ -27,6 +27,19 @@ private:
 	void DrawTrackList();
 	void DrawImportButton();
 	void PollImportDialog();
+	// Rotation options and playlists, each behind one button so the window stays a list.
+	void DrawOptionsPopup();
+	// Save / load / swap whole Jukebox setups as *.bbcfim-playlist files.
+	void DrawPlaylistMenu();
+	void PollPlaylistDialogs();
+	// Loading a playlist replaces the whole music setup, so it is asked for first.
+	void AskToLoadPlaylist(const std::string& path);
+	void DrawConfirmLoadModal();
+	std::string m_confirmLoadPath;
+	bool m_openConfirmLoad = false;
+	bool m_savingBeforeLoad = false;   // "save mine first" is running; ask again after
+	std::string m_playlistMessage;
+	bool m_playlistMessageOk = true;
 	// The volume button and popup for one row. Custom songs and BGM replacements keep their
 	// stored level in different places - a custom song's here, a replacement's in
 	// BgmReplacementManager alongside the browser that also edits it - so the popup reads

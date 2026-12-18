@@ -8,9 +8,12 @@ namespace MainMenu
 	void DrawTrainingPage(const PageContext& ctx);
 	void DrawOverlaysPage(const PageContext& ctx);
 	void DrawOnlinePage(const PageContext& ctx);
+	// Just the online input delay slider, for the F2 window.
+	void DrawOnlineInputDelayControl();
 	void DrawReplaysPage(const PageContext& ctx);
 	void DrawLookAndSoundPage(const PageContext& ctx);
 	void DrawControllersPage(const PageContext& ctx);
+	void DrawPatchesPage(const PageContext& ctx);
 
 	void DrawPage(PageId page, const PageContext& ctx);
 

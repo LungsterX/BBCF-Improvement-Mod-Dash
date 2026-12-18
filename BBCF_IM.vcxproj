@@ -31,6 +31,8 @@
     <ClCompile Include="src\Overlay\Window\BgmReplacementWindow.cpp" />
     <ClCompile Include="src\Audio\CustomMusicConverter.cpp" />
     <ClCompile Include="src\Audio\PacFile.cpp" />
+    <ClCompile Include="src\Audio\MusicPackage.cpp" />
+    <ClCompile Include="src\Overlay\Window\MusicListStyle.cpp" />
     <ClCompile Include="src\Audio\AudioDecode.cpp" />
     <ClCompile Include="src\Audio\ReplayGain.cpp" />
     <ClCompile Include="src\Audio\MiniaudioImpl.cpp" />
@@ -46,6 +48,7 @@
     <ClCompile Include="src\Overlay\Window\FrameHistory\FrameHistoryWindow.cpp" />
     <ClCompile Include="src\Overlay\Window\ReplayDBPopupWindow.cpp" />
     <ClCompile Include="src\Overlay\Window\PaletteSharePopupWindow.cpp" />
+    <ClCompile Include="src\Overlay\Window\LargeAddressPopupWindow.cpp" />
     <ClCompile Include="src\Network\ReplayUploadManager.cpp" />
     <ClCompile Include="src\Game\SnapshotApparatus\SnapshotApparatus.cpp" />
     <ClCompile Include="src\Game\SnapshotApparatus\SnapshotSlotPool.cpp" />
@@ -93,8 +96,14 @@
     <ClCompile Include="src\Game\FrameStallDiagnostics.cpp" />
     <ClCompile Include="src\Game\EntityDiagnostics.cpp" />
     <ClCompile Include="src\Game\OnlineInputDelay.cpp" />
+    <ClCompile Include="src\Game\PerformanceMonitor.cpp" />
+    <ClCompile Include="src\Game\NetLinkType.cpp" />
+    <ClCompile Include="src\Overlay\Window\PerfStatsWindow.cpp" />
     <ClCompile Include="src\Game\ReplayPauseHud.cpp" />
     <ClCompile Include="src\Game\FrameStallWatchdog.cpp" />
+    <ClCompile Include="src\Game\NetplayArenaKeeper.cpp" />
+    <ClCompile Include="src\Game\GlyphAtlasGuard.cpp" />
+    <ClCompile Include="src\Game\DesyncDiagnostics.cpp" />
     <ClCompile Include="src\Game\NetworkStallDiagnostics.cpp" />
     <ClCompile Include="src\Game\SpectatorSyncDiagnostics.cpp" />
     <ClCompile Include="src\Game\Player.cpp" />
@@ -106,8 +115,17 @@
     <ClCompile Include="src\SteamApiWrapper\steamApiWrappers.cpp" />
     <ClCompile Include="src\Core\interfaces.cpp" />
     <ClCompile Include="src\Core\crashdump.cpp" />
+    <ClCompile Include="src\Core\ExitDiagnostics.cpp" />
     <ClCompile Include="src\Core\ControllerOverrideManager.cpp" />
     <ClCompile Include="src\Core\RuntimePlatform.cpp" />
+    <ClCompile Include="src\Core\GameBuildGuard.cpp" />
+    <ClCompile Include="src\Core\HighMemoryReserve.cpp" />
+    <ClCompile Include="src\Core\LaaStress.cpp" />
+    <ClCompile Include="src\Core\TestProbes.cpp" />
+    <ClCompile Include="src\Core\LaaRedirect.cpp" />
+    <ClCompile Include="src\Core\NvidiaProfileMirror.cpp" />
+    <ClCompile Include="src\Core\LargeAddressAware.cpp" />
+    <ClCompile Include="src\Updater\UnsupportedBuildFlow.cpp" />
     <ClCompile Include="src\Core\WineCheck.cpp" />
     <ClCompile Include="src\Core\XInputRuntime.cpp" />
     <ClCompile Include="src\Core\DirectInputWrapper.cpp" />
@@ -118,8 +136,25 @@
     <ClCompile Include="src\Network\LobbyAvatarManager.cpp" />
     <ClCompile Include="src\Network\LobbyAvatarSource.cpp" />
     <ClCompile Include="src\Network\ProfileBlobSeal.cpp" />
+    <ClCompile Include="src\Network\ProfileSync.cpp" />
+    <ClCompile Include="src\Core\SaveDataSafety.cpp" />
+    <ClCompile Include="src\Core\ModCleanup.cpp" />
+    <ClCompile Include="src\Core\ModUninstall.cpp" />
+    <ClCompile Include="src\Overlay\Window\MaintenanceDialogs.cpp" />
+    <ClCompile Include="src\Overlay\Window\ConnectionIcons.cpp" />
+    <ClCompile Include="src\Overlay\Window\ProfileRestorePanel.cpp" />
+    <ClCompile Include="src\Input\WindowsInputBackend.cpp" />
+    <ClCompile Include="src\Input\LinuxInputBackend.cpp" />
+    <ClCompile Include="src\Input\DeviceModels.cpp" />
+    <ClCompile Include="src\Input\LocalInputManager.cpp" />
+    <ClCompile Include="src\Input\GameInputBridge.cpp" />
+    <ClCompile Include="src\Input\GameKeyConfig.cpp" />
+    <ClCompile Include="src\Overlay\Window\ControllerSettings\LocalInputPanel.cpp" />
+    <ClCompile Include="src\Overlay\Window\ControllerSettings\DeviceArt.cpp" />
     <ClCompile Include="src\Network\LobbyLinkManager.cpp" />
     <ClCompile Include="src\Network\RankedListConnectionFilter.cpp" />
+    <ClCompile Include="src\Network\LobbyFixes.cpp" />
+    <ClCompile Include="src\Network\LobbyTrace.cpp" />
     <ClCompile Include="src\Network\RoomManager.cpp" />
     <ClCompile Include="src\Overlay\fonts.cpp" />
     <ClCompile Include="src\Overlay\imgui_utils.cpp" />
@@ -146,6 +181,8 @@
     <ClCompile Include="src\Overlay\Window\PaletteEditorModal.cpp" />
     <ClCompile Include="src\Overlay\Window\SettingsIniWindow.cpp" />
     <ClCompile Include="src\Overlay\Window\Ranked\RankedLeaderboardWindow.cpp" />
+    <ClCompile Include="src\Overlay\Window\Ranked\RankHistory.cpp" />
+    <ClCompile Include="src\Overlay\Window\Ranked\RankHistoryWindow.cpp" />
     <ClCompile Include="src\Overlay\Window\Ranked\RankedListFilterWindow.cpp" />
     <ClCompile Include="src\Overlay\Window\Ranked\RankedMainMenuSection.cpp" />
     <ClCompile Include="src\Overlay\Window\Ranked\RankedModalWindow.cpp" />
@@ -208,6 +245,10 @@
     <ClCompile Include="src\Core\utils.cpp" />
     <ClCompile Include="src\Web\url_downloader.cpp" />
     <ClCompile Include="src\Game\Menus\TrainingSetupMenu.cpp" />
+    <ClCompile Include="src\Network\DashMacroSync.cpp" />
+    <ClCompile Include="src\Hooks\Patches.cpp" />
+    <ClCompile Include="src\Overlay\Window\MainMenu\PagePatches.cpp" />
+    <ClCompile Include="src\Overlay\Window\FrameHistory\FrameDataStats.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="depends\imgui\imconfig.h" />
@@ -230,6 +271,7 @@
     <ClInclude Include="src\Overlay\Window\FrameHistory\FrameHistoryWindow.h" />
     <ClInclude Include="src\Overlay\Window\ReplayDBPopupWindow.h" />
     <ClInclude Include="src\Overlay\Window\PaletteSharePopupWindow.h" />
+    <ClInclude Include="src\Overlay\Window\LargeAddressPopupWindow.h" />
     <ClInclude Include="src\Network\ReplayUploadManager.h" />
     <ClInclude Include="src\Game\GhidraDefs.h" />
     <ClInclude Include="src\Game\SnapshotApparatus\SnapshotApparatus.h" />
@@ -287,8 +329,14 @@
     <ClInclude Include="src\Game\FrameStallDiagnostics.h" />
     <ClInclude Include="src\Game\EntityDiagnostics.h" />
     <ClInclude Include="src\Game\OnlineInputDelay.h" />
+    <ClInclude Include="src\Game\PerformanceMonitor.h" />
+    <ClInclude Include="src\Game\NetLinkType.h" />
+    <ClInclude Include="src\Overlay\Window\PerfStatsWindow.h" />
     <ClInclude Include="src\Game\ReplayPauseHud.h" />
     <ClInclude Include="src\Game\FrameStallWatchdog.h" />
+    <ClInclude Include="src\Game\NetplayArenaKeeper.h" />
+    <ClInclude Include="src\Game\GlyphAtlasGuard.h" />
+    <ClInclude Include="src\Game\DesyncDiagnostics.h" />
     <ClInclude Include="src\Game\NetworkStallDiagnostics.h" />
     <ClInclude Include="src\Game\SpectatorSyncDiagnostics.h" />
     <ClInclude Include="src\Game\Player.h" />
@@ -302,9 +350,20 @@
     <ClInclude Include="src\Game\CharData.h" />
     <ClInclude Include="src\Core\interfaces.h" />
     <ClInclude Include="src\Core\crashdump.h" />
+    <ClInclude Include="src\Core\ExitDiagnostics.h" />
     <ClInclude Include="src\Core\ControllerOverrideManager.h" />
     <ClInclude Include="src\Core\DirectInputWrapper.h" />
     <ClInclude Include="src\Core\RuntimePlatform.h" />
+    <ClInclude Include="src\Core\GameBuildGuard.h" />
+    <ClInclude Include="src\Core\HighMemoryReserve.h" />
+    <ClInclude Include="src\Core\LaaStress.h" />
+    <ClInclude Include="src\Core\TestProbes.h" />
+    <ClInclude Include="src\Core\LaaRedirect.h" />
+    <ClInclude Include="src\Core\NvidiaProfileMirror.h" />
+    <ClInclude Include="src\Core\FirewallMirror.h" />
+    <ClInclude Include="src\Core\LargeAddressAware.h" />
+    <ClInclude Include="src\Core\SupportedGameBuild.h" />
+    <ClInclude Include="src\Updater\UnsupportedBuildFlow.h" />
     <ClInclude Include="src\Core\WineCheck.h" />
     <ClInclude Include="src\Core\XInputRuntime.h" />
     <ClInclude Include="src\Core\dllmain.h" />
@@ -316,8 +375,24 @@
     <ClInclude Include="src\Network\LobbyAvatarManager.h" />
     <ClInclude Include="src\Network\LobbyAvatarSource.h" />
     <ClInclude Include="src\Network\ProfileBlobSeal.h" />
+    <ClInclude Include="src\Network\ProfileSync.h" />
+    <ClInclude Include="src\Core\SaveDataSafety.h" />
+    <ClInclude Include="src\Core\ModCleanup.h" />
+    <ClInclude Include="src\Core\ModUninstall.h" />
+    <ClInclude Include="src\Overlay\Window\MaintenanceDialogs.h" />
+    <ClInclude Include="src\Overlay\Window\ConnectionIcons.h" />
+    <ClInclude Include="src\Overlay\Window\ProfileRestorePanel.h" />
+    <ClInclude Include="src\Input\DeviceModels.h" />
+    <ClInclude Include="src\Input\LocalInputTypes.h" />
+    <ClInclude Include="src\Input\InputBackend.h" />
+    <ClInclude Include="src\Input\GameKeyConfig.h" />
+    <ClInclude Include="src\Input\LocalInputManager.h" />
+    <ClInclude Include="src\Overlay\Window\ControllerSettings\LocalInputPanel.h" />
+    <ClInclude Include="src\Overlay\Window\ControllerSettings\DeviceArt.h" />
     <ClInclude Include="src\Network\LobbyLinkManager.h" />
     <ClInclude Include="src\Network\RankedListConnectionFilter.h" />
+    <ClInclude Include="src\Network\LobbyFixes.h" />
+    <ClInclude Include="src\Network\LobbyTrace.h" />
     <ClInclude Include="src\Network\RoomManager.h" />
     <ClInclude Include="src\Overlay\fonts.h" />
     <ClInclude Include="src\Overlay\imgui_utils.h" />
@@ -339,6 +414,8 @@
     <ClInclude Include="src\Overlay\Window\PaletteEditorModal.h" />
     <ClInclude Include="src\Overlay\Window\SettingsIniWindow.h" />
     <ClInclude Include="src\Overlay\Window\Ranked\RankedLeaderboardWindow.h" />
+    <ClInclude Include="src\Overlay\Window\Ranked\RankHistory.h" />
+    <ClInclude Include="src\Overlay\Window\Ranked\RankHistoryWindow.h" />
     <ClInclude Include="src\Overlay\Window\Ranked\RankLeaderboardCodes.h" />
     <ClInclude Include="src\Overlay\Window\Ranked\RankedListFilterWindow.h" />
     <ClInclude Include="src\Overlay\Window\Ranked\RankedMainMenuSection.h" />
@@ -406,6 +483,8 @@
     <ClInclude Include="src\Overlay\Window\BgmReplacementWindow.h" />
     <ClInclude Include="src\Audio\CustomMusicConverter.h" />
     <ClInclude Include="src\Audio\PacFile.h" />
+    <ClInclude Include="src\Audio\MusicPackage.h" />
+    <ClInclude Include="src\Overlay\Window\MusicListStyle.h" />
     <ClInclude Include="src\Audio\AudioDecode.h" />
     <ClInclude Include="src\Audio\ReplayGain.h" />
     <ClInclude Include="src\Overlay\Window\JukeboxWindow.h" />
@@ -413,6 +492,10 @@
     <ClInclude Include="src\Core\utils.h" />
     <ClInclude Include="src\Web\url_downloader.h" />
     <ClInclude Include="src\Game\Menus\TrainingSetupMenu.h" />
+    <ClInclude Include="src\Network\DashMacroSync.h" />
+    <ClInclude Include="src\Network\DashMacroRules.h" />
+    <ClInclude Include="src\Hooks\Patches.h" />
+    <ClInclude Include="src\Overlay\Window\FrameHistory\FrameDataStats.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include=".gitignore" />
@@ -681,14 +764,31 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <!-- Settings > Uninstall runs the updater from %TEMP% (BBCFIMUpdater, uninstall mode), extracted from
+       the DLL so it always matches this mod version, whatever updater copy the install has.
+       The updater project is a ProjectReference, so it is normally built before this runs. But a
+       Debug/Release build's package_release.ps1 deletes the loose exe from bin\, and Visual Studio's
+       fast up-to-date check can then skip the updater project (its objects are current), leaving no
+       exe to copy; build it here in that case. -->
+  <Target Name="EmbedUpdater" BeforeTargets="ResourceCompile">
+    <PropertyGroup>
+      <UpdaterConfiguration Condition="'$(UpdaterBinaryDir)'=='bin\Debug\'">Debug</UpdaterConfiguration>
+      <UpdaterConfiguration Condition="'$(UpdaterBinaryDir)'!='bin\Debug\'">Release</UpdaterConfiguration>
+    </PropertyGroup>
+    <MSBuild Projects="$(ProjectDir)BBCFIMUpdater.vcxproj" Targets="Build" Properties="Configuration=$(UpdaterConfiguration);Platform=$(Platform);PlatformToolset=$(PlatformToolset);SolutionDir=$(SolutionDir)" Condition="!Exists('$(ProjectDir)$(UpdaterBinaryDir)BBCFIMUpdater.exe')" />
+    <Copy SourceFiles="$(ProjectDir)$(UpdaterBinaryDir)BBCFIMUpdater.exe" DestinationFolder="$(ProjectDir)build\embedded" SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="AfterBuild">
     <Delete Files="$(ProjectDir)$(OutDir)$(TargetName).exp;$(ProjectDir)$(OutDir)$(TargetName).lib" />
     <!-- Packaged configs keep the .pdb until package_release.ps1 has archived it into
          build\symbols\<tag>\; without symbols for the exact binary a user is running, a
          crash dump's mod frames are bare "dinput8+0x994ac" offsets that have to be decoded
-         out of the shipped DLL by hand. Non-packaged configs still clean it up here. -->
-    <Delete Files="$(ProjectDir)$(OutDir)$(TargetName).pdb" Condition="'$(Configuration)'=='ReleaseDeploy'" />
+         out of the shipped DLL by hand. Deploy configs keep theirs too and copy it next to
+         the deployed DLL, where the crash handler's symbol search looks, so a crash during
+         local testing names the mod's frames in crash_context.txt. dbghelp checks the PDB's
+         GUID, so a stale copy left by an older deploy is ignored rather than misread. -->
     <Copy SourceFiles="$(ProjectDir)$(OutDir)$(TargetName).dll" DestinationFolder="$(BbcfInstallDir)" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="false" Condition="('$(Configuration)'=='ReleaseDeploy' or '$(Configuration)'=='DebugDeploy') and '$(BbcfDeployEnabled)'=='true' and '$(BbcfCopyDll)'=='true' and '$(BbcfInstallDir)'!=''" />
+    <Copy SourceFiles="$(ProjectDir)$(OutDir)$(TargetName).pdb" DestinationFolder="$(BbcfInstallDir)" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="false" Condition="('$(Configuration)'=='ReleaseDeploy' or '$(Configuration)'=='DebugDeploy') and '$(BbcfDeployEnabled)'=='true' and '$(BbcfCopyDll)'=='true' and '$(BbcfInstallDir)'!='' and Exists('$(ProjectDir)$(OutDir)$(TargetName).pdb')" />
     <Copy SourceFiles="$(ProjectDir)$(UpdaterBinaryDir)BBCFIMUpdater.exe" DestinationFolder="$(BbcfInstallDir)" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="false" Condition="('$(Configuration)'=='ReleaseDeploy' or '$(Configuration)'=='DebugDeploy') and '$(BbcfDeployEnabled)'=='true' and '$(BbcfInstallDir)'!='' and Exists('$(ProjectDir)$(UpdaterBinaryDir)BBCFIMUpdater.exe')" />
     <Copy SourceFiles="$(ProjectDir)USER_README.txt" DestinationFolder="$(BbcfInstallDir)" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="false" Condition="('$(Configuration)'=='ReleaseDeploy' or '$(Configuration)'=='DebugDeploy') and '$(BbcfDeployEnabled)'=='true' and '$(BbcfInstallDir)'!=''" />
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)tools\package_release.ps1&quot; -Configuration &quot;$(Configuration)&quot; -Channel prerelease" Condition="'$(Configuration)'=='Debug'" />

@@ -351,5 +351,19 @@ namespace MainMenu
 		scr->DrawTasComboToolButton();
 		ImGui::VerticalSpacing(4);
 		scr->DrawPlaybackTransferButtons();
+
+		// The game hides its own input display (the button columns and the two stick-and-button
+		// panels) while it is frozen or paused. Same patch Replay Theater uses.
+		ImGui::VerticalSpacing(4);
+		if (inTraining)
+		{
+			bool keepInputs = Settings::settingsIni.showHudWhenTrainingPaused;
+			if (ImGui::CheckboxWrapped(L("Keep input display while frozen").c_str(), &keepInputs))
+			{
+				Settings::settingsIni.showHudWhenTrainingPaused = keepInputs;
+				Settings::changeSetting("ShowHudWhenTrainingPaused", keepInputs ? "1" : "0");
+			}
+			ImGui::ShowHelpMarkerSameLine(L("The game hides its input display while it is frozen or paused. Turn this on to leave the button columns and the two stick-and-button panels on screen, like Replay Theater does with the mod. Freezing still freezes. Training only.").c_str());
+		}
 	}
 }

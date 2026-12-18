@@ -3,6 +3,7 @@
 #include "Core/HotkeyManager.h"
 #include "Core/info.h"
 #include "Core/interfaces.h"
+#include "Core/Settings.h"
 #include "Core/Localization.h"
 #include "Core/utils.h"
 #include "Game/gamestates.h"
@@ -68,7 +69,16 @@ namespace MainMenu
 		ImGui::VerticalSpacing(4);
 
 		Anchor(Replays_Database);
+		// Two sites, always both: the usual replay database, and the Dash Button one (ours).
 		ImGui::ButtonUrl(Messages.Replay_Database(), REPLAY_DB_FRONTEND);
+		if (!Settings::settingsIni.dashReplayHost.empty())
+		{
+			const std::wstring dashFrontend = std::wstring(Settings::settingsIni.dashReplayUseTls ? L"https://" : L"http://")
+				+ utf8_to_utf16(Settings::settingsIni.dashReplayHost) + L"/";
+			const std::string dashLabel = L("Replay Database with Dash Button");
+			ImGui::SameLineOrWrap(ImGui::ButtonWidth(dashLabel.c_str()));
+			ImGui::ButtonUrl(dashLabel, dashFrontend.c_str());
+		}
 		ImGui::SameLineOrWrap(ImGui::ButtonWidth(Messages.Enable_Disable_Upload()));
 		if (ImGui::Button(Messages.Enable_Disable_Upload()))
 		{

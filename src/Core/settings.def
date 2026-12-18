@@ -4,15 +4,26 @@
 
 SETTING(std::string, togglebutton, "ToggleButton", "F1");
 SETTING(std::string, toggleOnlineButton, "ToggleOnlineButton", "F2");
+// Opens the PC & connection stats window (closes it if it is already open). Modifiers match exactly, so plain F2 does not fire on Ctrl+F2.
+SETTING(std::string, toggleOnlinePerformanceButton, "ToggleOnlinePerformanceButton", "Ctrl+F2");
 SETTING(std::string, toggleHUDbutton, "ToggleHUDButton", "F3");
 SETTING(std::string, saveStateKeybind, "SaveStateKeybind", "F5");
 SETTING(std::string, loadStateKeybind, "LoadStateKeybind", "F9");
 SETTING(std::string, loadReplayStateKeybind, "LoadReplayStateKeybind", "F4");
 SETTING(std::string, freezeFrameKeybind, "freezeFrameKeybind", "C");
 SETTING(std::string, stepFramesKeybind, "stepFramesKeybind", "V");
+// F2 window checkbox: the Taunt button dashes instead of taunting.
+// See DashMacroApply in Hooks/hooks_bbcf.cpp.
+SETTING(bool, dashMacroOnTaunt, "DashMacroOnTaunt", "0");
+// Online only: lets the opponent's Dash Macro work against you. See Network/DashMacroSync.h.
+SETTING(bool, dashMacroAllowOpponent, "DashMacroAllowOpponent", "1");
 // Replay Extras' "Rewind" button, as a key. Works while a replay is running whether or not
 // the Replay Extras window is on screen.
 SETTING(std::string, replayRewindKeybind, "ReplayRewindKeybind", "R");
+SETTING(std::string, toggleHitboxOverlayKeybind, "ToggleHitboxOverlayKeybind", "H");
+SETTING(std::string, toggleComboDataKeybind, "ToggleComboDataKeybind", "G");
+SETTING(std::string, toggleFrameHistoryKeybind, "ToggleFrameHistoryKeybind", "Z");
+SETTING(std::string, resetFrameCounterKeybind, "ResetFrameCounterKeybind", "B");
 // Shortcuts for sharing player-created rooms: copy puts a steam://joinlobby link for the
 // room you are in on the clipboard, join opens such a link from the clipboard so the Steam
 // client hands it back to the game. Both are inert while an ImGui text field has keyboard
@@ -41,6 +52,10 @@ SETTING(bool, checkupdates, "CheckUpdates", "1");
 // Replay Theater, and the pause still pauses; see src/Game/ReplayPauseHud.h for why that last
 // part is worth saying out loud.
 SETTING(bool, showHudWhenReplayPaused, "ShowHudWhenReplayPaused", "0");
+// Same thing for Training: keep the game's input display (the button columns and the two
+// stick-and-button panels) on screen while the game is paused, so a frozen frame can be read.
+// Only applied in Training; see WindowManager.cpp and src/Game/ReplayPauseHud.h.
+SETTING(bool, showHudWhenTrainingPaused, "ShowHudWhenTrainingPaused", "1");
 SETTING(bool, generateDebugLogs, "GenerateDebugLogs", "1");
 // Diagnostic only, off by default. While on, every time the training dummy enters a timed
 // state (getup, tech, roll, stagger recovery, throw escape) or starts blocking, the dummy is
@@ -66,6 +81,13 @@ SETTING(int, crashDumpDetail, "CrashDumpDetail", "1");
 // every bundle forever, which is the behaviour that let the folder grow unbounded.
 SETTING(int, crashReportsToKeep, "CrashReportsToKeep", "5");
 SETTING(bool, showRankedProgress, "ShowRankedProgress", "0");
+// Connection icons: a PC icon and a Wi-Fi/wired icon per player, green to red, drawn during online
+// matches (players and spectators) from the PC & connection stats numbers. Turning them on also
+// turns on the 1 Hz report exchange with the other side (not the route check). Each icon is its
+// own window; positions are kept in menus.ini. Size is the icon height in pixels.
+SETTING(bool, connectionIcons, "ConnectionIcons", "0");
+SETTING(int, connectionIconsSize, "ConnectionIconsSize", "22");
+SETTING(bool, connectionIconsLocked, "ConnectionIconsLocked", "0");
 SETTING(bool, showSquareColorProgress, "ShowSquareColorProgress", "0");
 SETTING(bool, showRankedPrediction, "ShowRankedPrediction", "1");
 SETTING(bool, rankedProgressShowMatches, "RankedProgressShowMatches", "1");
@@ -85,6 +107,19 @@ SETTING(bool, rankedStaleRoomDetect, "RankedStaleRoomDetect", "1");
 // the mod has ever left a lobby on the game's behalf, so this is proven in the
 // field before it is turned on for everyone.
 SETTING(bool, rankedStaleRoomAutoLeave, "RankedStaleRoomAutoLeave", "0");
+// Writes a running account of the online lobby system to DEBUG.txt ([LobbyTrace]): every
+// Steam lobby call and its result, Steam's lobby and P2P events, P2P traffic per peer, the
+// game's lobby messages, the network task's states and dialogs, the room member table and
+// GGPO assertions. Observation only - it changes nothing the game does. Used to find out
+// where joins and connections fail; see docs/Decompilation/Lobby.md.
+SETTING(bool, lobbyTrace, "LobbyTrace", "1");
+// Client-side fixes to the online lobby system (docs/Decompilation/Lobby.md, "Fixes in the
+// mod"): searches skip full lobbies, every listed lobby gets its connection rating (lost
+// pings are re-sent), the join handshake only accepts reject / room info /
+// room closed from the room's host, the ranked pre-match upload gets its timeout back, and
+// profile requests are no longer re-sent while the first is still running (sign-in drops).
+// Nothing changes on the wire, so it plays with vanilla clients. 0 = vanilla behaviour.
+SETTING(bool, lobbyFixes, "LobbyFixes", "1");
 SETTING(bool, rankedAutomationHarnessEnabled, "RankedAutomationHarnessEnabled", "0");
 SETTING(std::string, rankedAutomationHarnessHotkey, "RankedAutomationHarnessHotkey", "F8");
 SETTING(std::string, toggleJukeboxButton, "ToggleJukeboxButton", "F10");
@@ -112,6 +147,22 @@ SETTING(bool, dcodeTusGateAutoClear, "DCodeTusGateAutoClear", "1");
 // re-runs that login in place. See docs/Research/DCodeNetworkStallBug.md.
 SETTING(bool, dcodeAutoRelogin, "DCodeAutoRelogin", "1");
 SETTING(bool, dcodeRetryOnRejection, "DCodeRetryOnRejection", "1");
+// Replaces the game's network-entry profile sync (src/Network/ProfileSync.cpp). The game
+// treats ANY failed profile download as "you have no profile" and offers to create a new
+// one, which overwrites the real profile on the server. With this on, failures are retried
+// (signing in again when the server dropped the session), "create new" needs two explicit
+// confirmations, and a blank or failed profile can never be uploaded.
+// See docs/Research/ProfileResetPromptInvestigation.md.
+SETTING(bool, profileSyncRewrite, "ProfileSyncRewrite", "1");
+// Keeps an encrypted copy of your network profile in BBCF_IM\ProfileBackup, refreshed every
+// time the server confirms it. Only ever used when the server answers that it has no profile
+// for you at all; it can never be used to roll a profile back.
+SETTING(bool, profileBackup, "ProfileBackup", "1");
+// TEST ONLY: make the first N own-profile downloads at network entry fail the way a real
+// failure does (buffer zeroed, loader state 6), to exercise the retries and the dialog.
+// A forced failure can never trigger the backup restore; only a real "no data" answer from
+// the server can, or this switch would be a way to roll a profile back.
+SETTING(int, profileSyncTestFailures, "ProfileSyncTestFailures", "0");
 // TEST ONLY: corrupt one byte of the live session token so the server rejects
 // it exactly the way the real bug does (result 11 / status 3), to exercise the
 // re-login fix above end-to-end without waiting days for a natural occurrence.
@@ -239,6 +290,15 @@ SETTING(bool, showRankedListHiddenPopup, "ShowRankedListHiddenPopup", "0");
 SETTING(int, rankedListSortMode, "RankedListSortMode", "0");
 SETTING(int, rankedListNetworkFilter, "RankedListNetworkFilter", "0");
 SETTING(bool, hideUnmetRequirementRooms, "HideUnmetRequirementRooms", "0");
+// The player room list (Network > Player Match > Search) gets its own copy of the list
+// config: same window, separate state. No reachability probing here - only the ranked list
+// probes hosts, so there is no "hide unreachable" switch for rooms.
+SETTING(bool, showPlayerRoomListFilterWindow, "ShowPlayerRoomListFilterWindow", "1");
+SETTING(bool, showPlayerRoomListHiddenPopup, "ShowPlayerRoomListHiddenPopup", "0");
+// enum: PlayerRoomListSortMode_ in Network/RankedListConnectionFilter.h
+SETTING(int, playerRoomListSortMode, "PlayerRoomListSortMode", "0");
+SETTING(int, playerRoomListNetworkFilter, "PlayerRoomListNetworkFilter", "0");
+SETTING(bool, playerRoomListHideUnmetRequirement, "PlayerRoomListHideUnmetRequirement", "0");
 SETTING(bool, loadforeignpalettes, "LoadForeignPalettesToggleDefault", "1");
 // -1 = unset (the mod asks once via an in-game popup), 0 = deny, 1 = allow.
 // Frames of GGPO input delay in online matches. The game hardcodes 2 regardless of ping.
@@ -250,11 +310,35 @@ SETTING(bool, loadforeignpalettes, "LoadForeignPalettesToggleDefault", "1");
 // Applied to the next session, not the one in progress. See src/Game/OnlineInputDelay.h.
 SETTING(int, onlineInputDelay, "OnlineInputDelay", "2");
 SETTING(int, allowPaletteDownloads, "AllowPaletteDownloads", "-1");
+// Run the game as BBCF_IM_4GB.exe, a copy of BBCF.exe with the large-address-aware flag (4 GB of
+// address space instead of 2), started by the mod in place of the stock exe (src/Core/LaaRedirect.h).
+// enum: -1 = ask in-game, 0 = off, 1 = on. Read straight from settings.ini in DllMain, before the
+// rest of the settings load. The mod sets it to 0 itself if the copy dies while starting.
+SETTING(int, largeAddressSpace, "LargeAddressSpace", "-1");
 SETTING(bool, customPalettesInCharSelect, "CustomPalettesInCharSelect", "1");
+// Fallback to the pre-8.9.1 way of making a palette change show on screen: flip the game's live
+// colour number between N and N+1 and write the palette into both slots. Off = mark the palette
+// dirty and reset the container's upload cache (docs/Decompilation/Palettes.md, "Rewrite design"),
+// which never touches the colour number. Only for a character that turns out not to redraw.
+SETTING(bool, paletteLegacyIndexToggle, "PaletteLegacyIndexToggle", "0");
+// Online mirror matches: the room host gives the second player to confirm colour + 1, and the
+// game wraps that to colour 1 (default) from colour 12 up. On = wrap at 24 instead, so a mirror
+// on colours 12-24 stays off default. Only has an effect when this client is the room host, and
+// every member (spectators too) receives the host's result, so it cannot desync anyone.
+SETTING(bool, fixOnlineMirrorColour, "FixOnlineMirrorColour", "1");
 SETTING(int, takeoverInputSlot, "TakeoverInputSlot", "0");
 SETTING(bool, swapControllerPos, "SwapControllerPos", "0");
+// The local input system (src/Input/LocalInputManager.h): every keyboard and controller is
+// assigned to Player 1 or Player 2 from the Controllers page, with hot-plug, per-device names
+// and button mapping. Replaces the game's own controller handling and the older override
+// options below. 0 = the game's own handling plus the older options, as before.
+SETTING(bool, newControllerSystem, "NewControllerSystem", "1");
 SETTING(bool, EnableControllerHooks, "EnableControllerHooks", "1");
 SETTING(bool, ForceEnableControllerSettingHooks, "ForceEnableControllerSettingHooks", "0");
+// Lets the mod run on a BBCF.exe it was not built for (GameBuildGuard). Read straight from
+// settings.ini in DllMain, before this struct is loaded; listed here so it keeps its place
+// in the file. Deliberately not shown in the F1 menu.
+SETTING(bool, allowUnknownGameBuild, "AllowUnknownGameBuild", "0");
 // Whether the user has answered the Wine/Proton controller prompt. 0 = not asked yet, so
 // the popup appears once on a Wine/Proton launch; 1 = they picked, and it stays shut for
 // good. Set it back to 0 to be asked again. Without this the prompt had no way to record
@@ -279,6 +363,16 @@ SETTING(int, uploadReplayDataPort, "UploadReplayDataPort", "5000");
 // real TLS handshake on 443 and returns "400 The plain HTTP request was sent to HTTPS port"
 // otherwise - confirmed via tools/test_replay_upload.ps1 against replays.blazqueue.com.
 SETTING(bool, uploadReplayDataUseTls, "UploadReplayDataUseTls", "0");
+// Replay database for Dash Button matches. A match where both players had the Dash Button on is
+// uploaded here (by one player only) instead of to the UploadReplayData* host above. Cloudflare
+// serves HTTPS on 443 only, hence the defaults. UploadReplayData (the on/off switch) applies to both.
+SETTING(std::string, dashReplayHost, "DashReplayHost", "replays.bbcfimdash.workers.dev");
+SETTING(std::string, dashReplayEndpoint, "DashReplayEndpoint", "/upload");
+SETTING(int, dashReplayPort, "DashReplayPort", "443");
+SETTING(bool, dashReplayUseTls, "DashReplayUseTls", "1");
+// In-game replay browser (Replay db): 1 = list and download from the Dash Button database (DashReplay* host
+// above), 0 = the usual community database. Every replay taken from the Dash database is a Dash match.
+SETTING(bool, replayDbUseDash, "ReplayDbUseDash", "1");
 SETTING(bool, autoArchive, "autoArchive", "0");
 SETTING(float, FrameHistoryWidth, "FrameHistoryWidth", "12.0");
 SETTING(float, FrameHistoryHeight, "FrameHistoryHeight", "20.0");
@@ -286,10 +380,23 @@ SETTING(float, FrameHistorySpacing, "FrameHistorySpacing", "6.0");
 SETTING(bool, frameHistoryAutoReset, "FrameHistoryAutoReset", "1");
 SETTING(bool, frameHistoryEnabled, "FrameHistoryEnabled", "0");
 SETTING(bool, frameHistoryCountEmptyFrames, "FrameHistoryCountEmptyFrames", "0");
+// The "Startup / Current / Total / Advantage" line above the P1 bar and below the P2 bar.
+SETTING(bool, frameHistoryShowFrameData, "FrameHistoryShowFrameData", "1");
+// Drops the click-and-drag frame selection on the Input History bar when a new frame is added to it
+// (unless the mouse is still held on it). Same idea as clearFrameSelectionWhenFramebarAdvances in the Xrd mod.
+SETTING(bool, frameHistoryClearSelectionOnAdvance, "FrameHistoryClearSelectionOnAdvance", "1");
+// White tick on the Input History bar where a new animation (state) starts.
+SETTING(bool, frameHistoryShowAnimStartTicks, "FrameHistoryShowAnimStartTicks", "1");
+// Hatch patterns on the squares of the Input History bar so the states can be told apart without colors.
+SETTING(bool, frameHistoryColorblindHatches, "FrameHistoryColorblindHatches", "0");
+// Run-length numbers on the squares of the Input History bar.
+SETTING(bool, frameHistoryShowNumbers, "FrameHistoryShowNumbers", "1");
+// Dummy-action trigger markers (the small triangles) on the Input History bar.
+SETTING(bool, frameHistoryShowTriggerMarkers, "FrameHistoryShowTriggerMarkers", "1");
 // Which way time runs in the frame history bar. enum: 0 = newest frame on the left, older
-// ones shift right as they arrive (how it has always been); 1 = oldest on the left, newest
-// pinned to the right edge. Same order as SettingsIniWindow.cpp's kFrameHistoryDirectionOptions.
-SETTING(int, frameHistoryTimeDirection, "FrameHistoryTimeDirection", "0");
+// ones shift right as they arrive; 1 = oldest on the left, newest pinned to the right edge
+// (the default now, like a timeline). Same order as SettingsIniWindow.cpp's kFrameHistoryDirectionOptions.
+SETTING(int, frameHistoryTimeDirection, "FrameHistoryTimeDirection", "1");
 SETTING(std::string, language, "Language", "en");
 // Hotkey bindings. Format is parsed by HotkeyManager (see src/Core/hotkeys.def for the
 // action list): "F6", "Ctrl+Shift+P", "Pad:5:XI0" for a controller button, empty for
@@ -365,3 +472,12 @@ SETTING(bool, showHpNumbers, "ShowHpNumbers", "0");
 // How long the game freezes after a replay takeover loads, so you can get your hands into
 // position before the recorded side starts moving. Set from the takeover dialog itself.
 SETTING(float, replayTakeoverSetupSeconds, "ReplayTakeoverSetupSeconds", "1.0");
+
+// Byte-patch toggles applied/reverted by Hooks/Patches.cpp's PatchManager, surfaced in the
+// mod menu's Patches page. Each one directly overwrites a handful of bytes in the game's own
+// code (see Hooks/Patches.cpp for the addresses/bytes involved).
+SETTING(bool, DisableODDDBGPatch, "DisableODDDBGPatch", "0");
+SETTING(bool, AlwaysODDDBGPatch, "AlwaysODDDBGPatch", "0");
+SETTING(bool, DisableODFilterPatch, "DisableODFilterPatch", "0");
+SETTING(bool, DisableDDStagePatch, "DisableDDStagePatch", "0");
+SETTING(bool, EnableInstantRestartPatch, "EnableInstantRestartPatch", "0");

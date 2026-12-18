@@ -1,8 +1,10 @@
+#include "Core/Settings.h"
 #include "FrameHistory.h"
 #include "Game/Playbacks/UnlimitedPlaybackManager.h"
 #include "Game/TrainingSide.h"
 #include "Overlay/Window/FrameAdvantage/PlayerExtendedData.h"
 #include <cstddef>
+#include <cstring>
 #include "Core/logger.h"
 #include "Game/characters.h"
 #include "Overlay/Logger/ImGuiLogger.h"
@@ -117,8 +119,15 @@ int first_det_active(std::vector<FrameActivity>& activity_status) {
 }
 
 
-Attribute parse_dyn_invul(uint32 invul_field, uint32 gp_bitfield) {
-    if ((invul_field & 0x02) == 0) {
+// Mirrors the game's own hit check (FUN_00573E50 / FUN_0057EA70); see
+// docs/Decompilation/Invulnerability.md. Invul is ON if any of the three switches is set:
+//   invul_field & 0x02  setInvincible (script cmd 22007), what most moves use
+//   invul_field & 0x04  script cmd 22009, only Nine's Exceed Accel uses it
+//   invul_timer > 0     script cmd 22008 "invul for N frames"; Nu, Rachel, Hazama, Platinum,
+//                       Valkenhayn, Lambda, Celica, Izayoi, Mu and Tager backdash with ONLY this
+// The attribute bits then say which hits are ignored, exactly as before.
+Attribute parse_dyn_invul(uint32 invul_field, uint32 gp_bitfield, int32_t invul_timer) {
+    if ((invul_field & 0x06) == 0 && invul_timer <= 0) {
         return Attribute::N;
     }
 
@@ -130,6 +139,8 @@ Attribute parse_dyn_invul(uint32 invul_field, uint32 gp_bitfield) {
     if (invul_field & 0x20)     invul = invul | Attribute::F;
     if (invul_field & 0x80000)  invul = invul | Attribute::P;
     if (invul_field & 0x40)     invul = invul | Attribute::T;
+    // Off by default; without it a burst hits straight through any invul.
+    if (invul_field & 0x200)    invul = invul | Attribute::O;
 
 
 
@@ -140,8 +151,9 @@ PlayerFrameState::PlayerFrameState(scrState* state, unsigned int frame,
     CharData* player, BackedUpCharData old_data) {
 
     // set state variables
-    invul = parse_dyn_invul(player->invuln_bitfield, player->guard_point_bitfield);
+    invul = parse_dyn_invul(player->invuln_bitfield, player->guard_point_bitfield, player->invuln_timer);
     is_new = frame == 0;
+    memcpy(stateName, player->currentAction, sizeof(stateName) - 1);
     
     
     // Set kind
@@ -208,7 +220,7 @@ PlayerFrameState::PlayerFrameState()
 }
 
 bool FrameHistory::getPlayerFrameStates(CharData* player1,
-    CharData* player2, StatePair* res) {
+    CharData* player2, StatePair* res, unsigned flashMask) {
     // get the state
     // we need the amount of frames spent on the current state, in order to index into the state frames.
     // TODO: Might want to count frames since last update, and add those to the p1_frames. However, what if a state was changed in between updates, then we can't know.
@@ -251,8 +263,11 @@ bool FrameHistory::getPlayerFrameStates(CharData* player1,
     // Note that frame calculation is first performed, because we don't want to
     // miss a state switch because of hitstop
 
-    // Only skip writing to the grid, if both players are experiencing hitstop
-    // (might be redundant)
+    // Super flash frames are never written to the bar. Hitstop is handled the way the original
+    // mod does it: a column is written only when at least one player's animation moved.
+    if (flashMask != 0) {
+        return false;
+    }
     if (condition1 && condition2) {
         return false;
     }
@@ -291,12 +306,13 @@ std::string attributeToString(Attribute attr) {
     if (bool(attr & Attribute::F))  append("Foot");
     if (bool(attr & Attribute::T))  append("Throw");
     if (bool(attr & Attribute::P))  append("Projectile");
+    if (bool(attr & Attribute::O))  append("Burst");
     return res;
 }
 
 /// update the history queue with the new player states. Only call after the
 /// game time has moved and by NO MORE than 1 frame
-void FrameHistory::updateHistory(bool resetting, bool countEmptyFrames, int maxHistoryFrames) {
+void FrameHistory::updateHistory(bool resetting, bool countEmptyFrames, int maxHistoryFrames, unsigned flashMask) {
     CharData* p1 = g_interfaces.player1.GetData();
     CharData* p2 = g_interfaces.player2.GetData();
 
@@ -307,7 +323,7 @@ void FrameHistory::updateHistory(bool resetting, bool countEmptyFrames, int maxH
     // update the player states, return their parsed versions
     StatePair states = {   };
 
-    if (!getPlayerFrameStates(p1, p2, &states)) {
+    if (!getPlayerFrameStates(p1, p2, &states, flashMask)) {
         return;
     }
     ++m_columnSerial;
@@ -419,7 +435,8 @@ void FrameHistory::updateHistory(bool resetting, bool countEmptyFrames, int maxH
     // Reset on completely idle frames
     bool bothIdle = (states[0].kind == FrameKind::Idle && states[0].invul == Attribute::N)
                  && (states[1].kind == FrameKind::Idle && states[1].invul == Attribute::N)
-                 && !states[0].HasTriggerMarks() && !states[1].HasTriggerMarks();
+                 && !(Settings::settingsIni.frameHistoryShowTriggerMarkers
+                      && (states[0].HasTriggerMarks() || states[1].HasTriggerMarks()));
 
     if (bothIdle) {
         is_old = true;
@@ -428,6 +445,7 @@ void FrameHistory::updateHistory(bool resetting, bool countEmptyFrames, int maxH
                 queue.pop_front();
             }
             queue.push_back(states);
+            ++m_pushed;
         }
     }
     else {
@@ -441,6 +459,7 @@ void FrameHistory::updateHistory(bool resetting, bool countEmptyFrames, int maxH
         }
 
         queue.push_back(states);
+        ++m_pushed;
         is_old = false;
     }
     // after doing updates, store this information for later.

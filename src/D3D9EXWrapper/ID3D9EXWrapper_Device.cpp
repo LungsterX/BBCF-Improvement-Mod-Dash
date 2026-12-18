@@ -1,14 +1,18 @@
 #include "ID3D9EXWrapper_Device.h"
+#include "Game/NetplayArenaKeeper.h"
 
+#include "Core/ExitDiagnostics.h"
 #include "Core/interfaces.h"
 #include "Core/logger.h"
 #include "Game/FrameStallDiagnostics.h"
 #include "Game/MatchState.h"
+#include "Game/PerformanceMonitor.h"
 #include "Hooks/hooks_bbcf.h"
 #include "Hooks/HookManager.h"
 #include "Hooks/hooks_customGameModes.h"
 #include "Hooks/hooks_palette.h"
 #include "Hooks/hooks_system_input.h"
+#include "Hooks/Patches.h"
 #include "Overlay/WindowManager.h"
 #include "Overlay/Window/ScrWindow.h"
 
@@ -35,6 +39,11 @@ Direct3DDevice9ExWrapper::Direct3DDevice9ExWrapper(IDirect3DDevice9Ex** ppReturn
 	placeHooks_palette();
 	placeHooks_CustomGameModes();
 	HookManager::LogScanSummary("hook placement");
+
+	// Apply the "Patches" page's byte-patches now that the game's code is unpacked and
+	// hookable. PagePatches.cpp also calls this on its Apply button, for changes made
+	// without a relaunch.
+	PatchManager::ApplyPatches();
 }
 
 Direct3DDevice9ExWrapper::~Direct3DDevice9ExWrapper() {}
@@ -74,7 +83,9 @@ ULONG APIENTRY Direct3DDevice9ExWrapper::Release()
 HRESULT APIENTRY Direct3DDevice9ExWrapper::TestCooperativeLevel()
 {
 	LOG(7, "TestCooperativeLevel\n");
-	return m_Direct3DDevice9Ex->TestCooperativeLevel();
+	const HRESULT hr = m_Direct3DDevice9Ex->TestCooperativeLevel();
+	ExitDiagnostics::OnDeviceCall("TestCooperativeLevel", hr);
+	return hr;
 }
 
 UINT APIENTRY Direct3DDevice9ExWrapper::GetAvailableTextureMem()
@@ -166,7 +177,9 @@ HRESULT APIENTRY Direct3DDevice9ExWrapper::Reset(D3DPRESENT_PARAMETERS* pPresent
 
 	LOG(7, "Reset\n");
 	Settings::applySettingsIni(pPresentationParameters);
-	return m_Direct3DDevice9Ex->Reset(pPresentationParameters);
+	const HRESULT hr = m_Direct3DDevice9Ex->Reset(pPresentationParameters);
+	ExitDiagnostics::OnDeviceReset("Reset", hr);
+	return hr;
 }
 
 HRESULT APIENTRY Direct3DDevice9ExWrapper::Present(CONST RECT* pSourceRect, CONST RECT* pDestRect, HWND hDestWindowOverride, CONST RGNDATA* pDirtyRegion)
@@ -175,7 +188,10 @@ HRESULT APIENTRY Direct3DDevice9ExWrapper::Present(CONST RECT* pSourceRect, CONS
 	// Timed so vsync/driver waiting can be separated from the rest of the
 	// frame in FrameStallIncidents.log - see FrameStallDiagnostics.h.
 	FrameStallDiagnostics::ScopedSection section(FrameStallDiagnostics::Section_Present);
-	return m_Direct3DDevice9Ex->Present(pSourceRect, pDestRect, hDestWindowOverride, pDirtyRegion);
+	const HRESULT hr = m_Direct3DDevice9Ex->Present(pSourceRect, pDestRect, hDestWindowOverride, pDirtyRegion);
+	PerformanceMonitor::OnPresentDone();
+	ExitDiagnostics::OnPresentResult("Present", hr);
+	return hr;
 }
 
 HRESULT APIENTRY Direct3DDevice9ExWrapper::GetBackBuffer(UINT iSwapChain, UINT iBackBuffer, D3DBACKBUFFER_TYPE Type, IDirect3DSurface9** ppBackBuffer)
@@ -211,7 +227,25 @@ void APIENTRY Direct3DDevice9ExWrapper::GetGammaRamp(UINT iSwapChaiTn, D3DGAMMAR
 HRESULT APIENTRY Direct3DDevice9ExWrapper::CreateTexture(UINT Width, UINT Height, UINT Levels, DWORD Usage, D3DFORMAT Format, D3DPOOL Pool, IDirect3DTexture9** ppTexture, HANDLE* pSharedHandle)
 {
 	LOG(7, "CreateTexture %u %u %u\n", Width, Height, Levels);
-	return m_Direct3DDevice9Ex->CreateTexture(Width, Height, Levels, Usage, Format, Pool, ppTexture, pSharedHandle);
+	HRESULT hr = m_Direct3DDevice9Ex->CreateTexture(Width, Height, Levels, Usage, Format, Pool, ppTexture, pSharedHandle);
+	// Out of room in the 32-bit address space. The game stores the failed texture and later
+	// dereferences it (the character select glyph atlas, BBCF.exe+0x4c90f), so give back
+	// the mod's own address-space reserve and try once more before it gets to.
+	if (hr == E_OUTOFMEMORY || hr == D3DERR_OUTOFVIDEOMEMORY)
+	{
+		char what[96];
+		snprintf(what, sizeof(what), "A %ux%u texture (pool %d)", Width, Height, (int)Pool);
+		if (ReleaseNetplayArenaReserve(what))
+		{
+			hr = m_Direct3DDevice9Ex->CreateTexture(Width, Height, Levels, Usage, Format, Pool, ppTexture, pSharedHandle);
+			LOG(0, "[D3D] %s %s after the release (hr=0x%08lX)\n", what, SUCCEEDED(hr) ? "created" : "still failed", (unsigned long)hr);
+		}
+		else
+		{
+			LOG(0, "[D3D] %s could not be created: out of memory (hr=0x%08lX)\n", what, (unsigned long)hr);
+		}
+	}
+	return hr;
 }
 
 HRESULT APIENTRY Direct3DDevice9ExWrapper::CreateVolumeTexture(UINT Width, UINT Height, UINT Depth, UINT Levels, DWORD Usage, D3DFORMAT Format, D3DPOOL Pool, IDirect3DVolumeTexture9** ppVolumeTexture, HANDLE* pSharedHandle)
@@ -367,6 +401,7 @@ HRESULT APIENTRY Direct3DDevice9ExWrapper::EndScene()
 		LOG(1, "[EndSceneProbe] before MatchState::OnUpdate budget=%d\n", s_endSceneProbeBudget);
 	}
 	FrameStallDiagnostics::OnFrameBegin();
+	PerformanceMonitor::OnEndSceneBegin();
 	{
 		FrameStallDiagnostics::ScopedSection section(FrameStallDiagnostics::Section_MatchState);
 		MatchState::OnUpdate();
@@ -380,6 +415,9 @@ HRESULT APIENTRY Direct3DDevice9ExWrapper::EndScene()
 		// of drawing the old States window. Their controls now live on mod-menu pages, so
 		// they are pumped here instead of dying whenever the menu is closed.
 		ScrWindow::Tick();
+		// PC performance panel: folds its frame/rollback timings into a report twice a
+		// second and exchanges it with the opponent. One compare on the other frames.
+		PerformanceMonitor::Tick();
 	}
 	if (s_endSceneProbeBudget > 0)
 	{
@@ -396,7 +434,11 @@ HRESULT APIENTRY Direct3DDevice9ExWrapper::EndScene()
 		--s_endSceneProbeBudget;
 	}
 
-	return m_Direct3DDevice9Ex->EndScene();
+	const HRESULT hr = m_Direct3DDevice9Ex->EndScene();
+	// The end of the frame's CPU work (the game's limiter and Present come next). See
+	// src/Game/PerformanceMonitor.h for why this is the right edge.
+	PerformanceMonitor::OnEndSceneDone();
+	return hr;
 }
 
 HRESULT APIENTRY Direct3DDevice9ExWrapper::Clear(DWORD Count, CONST D3DRECT* pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD Stencil)
@@ -900,7 +942,10 @@ HRESULT APIENTRY Direct3DDevice9ExWrapper::PresentEx(CONST RECT* pSourceRect, CO
 	LOG(7, "PresentEx 0x%p 0x%p\n", pSourceRect, pDestRect);
 	// Same accounting as Present() above; BBCF uses the Ex path in practice.
 	FrameStallDiagnostics::ScopedSection section(FrameStallDiagnostics::Section_Present);
-	return m_Direct3DDevice9Ex->PresentEx(pSourceRect, pDestRect, hDestWindowOverride, pDirtyRegion, dwFlags);
+	const HRESULT hr = m_Direct3DDevice9Ex->PresentEx(pSourceRect, pDestRect, hDestWindowOverride, pDirtyRegion, dwFlags);
+	PerformanceMonitor::OnPresentDone();
+	ExitDiagnostics::OnPresentResult("PresentEx", hr);
+	return hr;
 }
 
 HRESULT APIENTRY Direct3DDevice9ExWrapper::GetGPUThreadPriority(INT* pPriority)
@@ -942,7 +987,9 @@ HRESULT APIENTRY Direct3DDevice9ExWrapper::GetMaximumFrameLatency(UINT* pMaxLate
 HRESULT APIENTRY Direct3DDevice9ExWrapper::CheckDeviceState(HWND hDestinationWindow)
 {
 	LOG(7, "CheckDeviceState\n");
-	return m_Direct3DDevice9Ex->CheckDeviceState(hDestinationWindow);
+	const HRESULT hr = m_Direct3DDevice9Ex->CheckDeviceState(hDestinationWindow);
+	ExitDiagnostics::OnDeviceCall("CheckDeviceState", hr);
+	return hr;
 }
 
 HRESULT APIENTRY Direct3DDevice9ExWrapper::CreateRenderTargetEx(UINT Width, UINT Height, D3DFORMAT Format, D3DMULTISAMPLE_TYPE MultiSample, DWORD MultisampleQuality, BOOL Lockable, IDirect3DSurface9** ppSurface, HANDLE* pSharedHandle, DWORD Usage)
@@ -1020,6 +1067,7 @@ HRESULT APIENTRY Direct3DDevice9ExWrapper::ResetEx(D3DPRESENT_PARAMETERS* pPrese
 	WindowManager::GetInstance().InvalidateDeviceObjects();
 
 	HRESULT ret = m_Direct3DDevice9Ex->ResetEx(pPresentationParameters, pFullscreenDisplayMode);
+	ExitDiagnostics::OnDeviceReset("ResetEx", ret);
 
 	WindowManager::GetInstance().CreateDeviceObjects();
 

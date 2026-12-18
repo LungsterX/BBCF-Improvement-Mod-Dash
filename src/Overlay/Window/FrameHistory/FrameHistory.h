@@ -97,7 +97,8 @@ public:
     // Boolean to signify that this frame is the first from the current state
     bool is_new = false;
     bool loggable = true;
-
+    // The player's state (animation) name in this column, for the hover text.
+    char stateName[32] = {};
     // What the dummy-action triggers did on this frame, for the markers above the bar. One
     // byte per trigger (UnlimitedPlaybackManager::Trigger_Count of them), bits as in
     // TriggerMark. Only ever set on the dummy's row.
@@ -140,9 +141,17 @@ public:
 
     // Update history with new data
     // Overwrites old history if both players have been previously idle
-    void updateHistory(bool resetting, bool countEmptyFrames, int maxHistoryFrames);
+    // flashMask: bit 0 = P1, bit 1 = P2, the players whose super flash flag is up this tick
+    // (FrameDataStats::FlashMask). A tick on which a flagged player is frozen is a flash
+    // frame: it is not written to the history, so it is no square and no part of Current/Total.
+    void updateHistory(bool resetting, bool countEmptyFrames, int maxHistoryFrames, unsigned flashMask = 0);
 
     StatePairQueue& read();
+
+    // Number of columns ever pushed to the queue, never reset. Column k of the queue (0 = oldest)
+    // has the id TotalPushed() - queue.size() + k, so the meter can keep a frame selection on the
+    // same frames while newer ones arrive, and notice that the bar advanced.
+    unsigned long long TotalPushed() const { return m_pushed; }
     // void updateJonBMaps();
 
     // I would like to use these two to track state frame time and the char index
@@ -156,6 +165,7 @@ private:
     bool is_old = false;
     // Counts every column produced (kept or not), for the marker-distance log lines.
     int m_columnSerial = 0;
+    unsigned long long m_pushed = 0;
 
     // to check if characters changed
     int32_t p1_charIndex = -1;
@@ -186,7 +196,7 @@ private:
     BackedUpCharData p1_old_data;
     BackedUpCharData p2_old_data;
 
-    bool getPlayerFrameStates(CharData* player1, CharData* player2, StatePair*);
+    bool getPlayerFrameStates(CharData* player1, CharData* player2, StatePair*, unsigned flashMask);
     void loadCharData();
     void backupChars();
 };

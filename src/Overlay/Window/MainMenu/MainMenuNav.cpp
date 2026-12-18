@@ -19,6 +19,7 @@ namespace MainMenu
 			{ "Replays",      "Watching, rewinding, taking over and sharing replays.",         "replay theater rewind takeover" },
 			{ "Look & Sound", "Palettes and music - how the game looks and what it plays.",    "palette colour color music bgm" },
 			{ "Controllers",  "Which device each side plays on, and how the mod reads them.",  "controller gamepad pad keyboard input device" },
+			{ "Patches",      "Direct byte-patches against the game's own code - visual filters and instant restarts.", "patch byte instant restart training reset fade black od distortion filter stage background green screen" },
 		};
 
 		const EntryInfo kEntries[Entry_Count] = {
@@ -45,10 +46,12 @@ namespace MainMenu
 
 			{ Page_Online, Item_Loose,   "Open the online window",              "room window who is in the room players list spectator" },
 			{ Page_Online, Item_Section, "Ranked",                              "ranked lp rank ladder leaderboard prediction square color progress" },
+			{ Page_Online, Item_Section, "Player Rooms",                        "player match room list search sort filter host players" },
 			{ Page_Online, Item_Group,   "Room settings",                       "rematch ft2 ft3 ft5 ft10 room host" },
 			{ Page_Online, Item_Group,   "Lobby avatar",                        "avatar icon color accessory lobby" },
 			{ Page_Online, Item_Loose,   "Load other players' custom palettes", "foreign palettes crash ranked stability stopgap" },
 			{ Page_Online, Item_Loose,   "Online input delay",                  "delay frames netcode rollback ggpo lag ping input" },
+			{ Page_Online, Item_Loose,   "Show PC & connection stats",          "pc performance fps resim rollback lag ping jitter connection slow computer opponent tournament game draw version icons wifi cable hud" },
 
 			{ Page_Replays, Item_Section, "Rewind",           "rewind replay theater scrub back extras window" },
 			{ Page_Replays, Item_Section, "Replay files",     "local replays load archive replay theater database download" },
@@ -60,6 +63,8 @@ namespace MainMenu
 			{ Page_LookAndSound, Item_Group, "Music",    "music bgm jukebox song track replace playlist astral" },
 
 			{ Page_Controllers, Item_Loose, "Controller setup", "controller gamepad pad keyboard steam input separation override refresh" },
+
+			{ Page_Patches, Item_Group, "Patches", "patch byte instant restart training reset fade black od distortion filter stage background green screen" },
 		};
 
 		PageId g_currentPage = Page_Game;
@@ -143,6 +148,11 @@ namespace MainMenu
 			ImGui::VerticalSpacing(2);
 
 		return open;
+	}
+
+	bool IsFocusPending(EntryId entry)
+	{
+		return g_pendingFocus == entry;
 	}
 
 	void GroupLabel(EntryId entry, bool available)

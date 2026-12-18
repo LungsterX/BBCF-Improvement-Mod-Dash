@@ -400,6 +400,7 @@ unreachable,unreachable,inalcanzable
 room closed,room closed,sala cerrada
 room full,room full,sala llena
 room broken (host stuck),room broken (host stuck),sala rota (host trabado)
+"stuck room (says full, lobby has a free slot)","stuck room (says full, lobby has a free slot)","sala trabada (dice llena, el lobby tiene lugar)"
 Ranked ladder,Ranked ladder,Escalera clasificatoria
 Ranked ladder###RankedLadder,Ranked ladder###RankedLadder,Escalera clasificatoria###RankedLadder
 "Opens the ranked ladder window, including known LP thresholds and population estimates.","Opens the ranked ladder window, including known LP thresholds and population estimates.",Abre la ventana de escalera clasificatoria con umbrales de LP conocidos y estimaciones de población.
@@ -969,6 +970,11 @@ Rewound to base and truncated the movie.,Rewound to base and truncated the movie
 Rewinding and truncating the movie.,Rewinding and truncating the movie.,Retrocediendo y recortando la película.
 Enter a training match and enable TAS mode first.,Enter a training match and enable TAS mode first.,Entra primero en una partida de entrenamiento y activa el modo TAS.
 Base-state save failed.,Base-state save failed.,No se pudo guardar el estado base.
+"The ranked search is waiting in a lobby right now. Try again in a few seconds, or remove the ranked entry.","The ranked search is waiting in a lobby right now. Try again in a few seconds, or remove the ranked entry.","La búsqueda de ranked está esperando en un lobby ahora mismo. Inténtalo de nuevo en unos segundos, o quita la entrada de ranked."
+Waiting for the game's ranked search to leave its lobby...,Waiting for the game's ranked search to leave its lobby...,Esperando a que la búsqueda de ranked del juego salga de su lobby...
+Waiting for the ranked search,Waiting for the ranked search,Esperando a la búsqueda de ranked
+"BBCF cannot set up savestates while its ranked search is sitting in a matchmaking lobby. This is a limitation of the game, not the mod. The match is paused until then, and the base state saves by itself as soon as the search leaves the lobby, usually within seconds.","BBCF cannot set up savestates while its ranked search is sitting in a matchmaking lobby. This is a limitation of the game, not the mod. The match is paused until then, and the base state saves by itself as soon as the search leaves the lobby, usually within seconds.","BBCF no puede preparar los savestates mientras su búsqueda de ranked está esperando en un lobby de matchmaking. Es una limitación del juego, no del mod. La partida queda en pausa hasta entonces, y el estado base se guarda solo en cuanto la búsqueda sale del lobby, normalmente en segundos."
+This is taking unusually long. BBCF's ranked search sometimes gets stuck in one lobby and stops finding opponents altogether. Removing the ranked entry and setting it again fixes both.,This is taking unusually long. BBCF's ranked search sometimes gets stuck in one lobby and stops finding opponents altogether. Removing the ranked entry and setting it again fixes both.,Esto está tardando demasiado. La búsqueda de ranked de BBCF a veces se queda atascada en un lobby y deja de encontrar oponentes por completo. Quitar la entrada de ranked y volver a ponerla arregla ambas cosas.
 No native base state is available.,No native base state is available.,No hay ningún estado base nativo disponible.
 Native base-state load failed.,Native base-state load failed.,No se pudo cargar el estado base nativo.
 Could not open the TAS file for writing.,Could not open the TAS file for writing.,No se pudo abrir el archivo TAS para escritura.
@@ -1168,11 +1174,9 @@ Songs replaced,Songs replaced,Canciones reemplazadas
 No songs replaced yet.,No songs replaced yet.,Todavía no reemplazaste ninguna canción.
 Nothing to undo,Nothing to undo,Nada que deshacer
 Undo everything,Undo everything,Deshacer todo
-Every song is back to normal.,Every song is back to normal.,Todas las canciones volvieron a la normalidad.
 Puts every song back to the original and deletes the converted files.,Puts every song back to the original and deletes the converted files.,Restaura todas las canciones originales y borra los archivos convertidos.
 Converting for,Converting for,Convirtiendo para
 Converting...,Converting...,Convirtiendo...
-Still to do,Still to do,Faltan
 Only replaced,Only replaced,Solo reemplazadas
 All groups,All groups,Todos los grupos
 Nothing matches that search.,Nothing matches that search.,No hay resultados para esa búsqueda.
@@ -1673,6 +1677,8 @@ Swap,Swap,Intercambiar
 To,To,Hasta
 %s never draws anything with this file. Its colors are still saved with the palette.,%s never draws anything with this file. Its colors are still saved with the palette.,%s nunca dibuja nada con este archivo. Sus colores igual se guardan con la paleta.
 (unused),(unused),(sin uso)
+"%s draws no sprite with this file, but tints 3D effects and particles with %s from it (marked).","%s draws no sprite with this file, but tints 3D effects and particles with %s from it (marked).","%s no dibuja ningún sprite con este archivo, pero tiñe efectos 3D y partículas con %s de él (marcados)."
+"Tints 3D effects and particles, which are on no sprite","Tints 3D effects and particles, which are on no sprite","Tiñe efectos 3D y partículas, que no están en ningún sprite"
 "All 256 colors of this file as a grid, next to the picture. Some colors are on no sprite and can only be reached from here.","All 256 colors of this file as a grid, next to the picture. Some colors are on no sprite and can only be reached from here.","Los 256 colores de este archivo como grilla, junto a la imagen. Algunos colores no están en ningún sprite y solo se alcanzan desde aquí."
 Hide color grid,Hide color grid,Ocultar grilla de colores
 Show color grid,Show color grid,Mostrar grilla de colores
@@ -1840,6 +1846,7 @@ Playback file or library,Playback file or library,Archivo de playback o bibliote
 Playback library,Playback library,Biblioteca de playback
 That library file could not be read.,That library file could not be read.,No se pudo leer ese archivo de biblioteca.
 Added %d recording(s) from the library.,Added %d recording(s) from the library.,Se añadieron %d grabación(es) de la biblioteca.
+Added %d playback files.,Added %d playback files.,Se añadieron %d archivos de playback.
 That action has no inputs to save.,That action has no inputs to save.,Esa acción no tiene inputs que guardar.
 That action has no inputs to send.,That action has no inputs to send.,Esa acción no tiene inputs que enviar.
 Sent to CF slot %d.,Sent to CF slot %d.,Enviado a la ranura CF %d.
@@ -1854,4 +1861,530 @@ Triggered [%s]: %s in %df,Triggered [%s]: %s in %df,Activado [%s]: %s en %df
 "Left out, nothing to pack in:","Left out, nothing to pack in:","Omitido, no había nada que empaquetar:"
 Animations in this file were picked on: %s.,Animations in this file were picked on: %s.,Las animaciones de este archivo se eligieron con: %s.
 "Your dummy is %s, so those moves may be missing or be %s's version.","Your dummy is %s, so those moves may be missing or be %s's version.","Tu dummy es %s, así que esos movimientos pueden faltar o ser la versión de %s."
-"Frames to wait, once the trigger has fired and picked this action, before the dummy does the move. Comes on top of the trigger's own delay. For several moves on one trigger, add one action per move.","Frames to wait, once the trigger has fired and picked this action, before the dummy does the move. Comes on top of the trigger's own delay. For several moves on one trigger, add one action per move.","Frames a esperar, una vez que el trigger se activa y elige esta acción, antes de que el dummy haga el movimiento. Se suma al retraso propio del trigger. Para varios movimientos en un trigger, agrega una acción por movimiento."
+Set delay...,Set delay...,Fijar retraso...
+For these %d actions,For these %d actions,Para estas %d acciones
++%df,+%df,+%df
+The profile server has no profile for this account. Restored it from the local backup saved %s and uploaded it.,The profile server has no profile for this account. Restored it from the local backup saved %s and uploaded it.,El servidor de perfiles no tiene ningún perfil para esta cuenta. Se restauró desde la copia de seguridad local guardada el %s y se subió.
+Couldn't load your network profile from the server. Retrying...,Couldn't load your network profile from the server. Retrying...,No se pudo cargar tu perfil de red desde el servidor. Reintentando...
+The profile server isn't returning your profile right now. Your profile is not lost and is backed up locally. Choose OK to try again.,The profile server isn't returning your profile right now. Your profile is not lost and is backed up locally. Choose OK to try again.,El servidor de perfiles no está devolviendo tu perfil ahora mismo. Tu perfil no se ha perdido y tiene una copia de seguridad local. Elige OK para volver a intentarlo.
+The profile server isn't returning your profile right now. Your profile is not lost. Choose OK to try again; only choose Create New if this account has never played online.,The profile server isn't returning your profile right now. Your profile is not lost. Choose OK to try again; only choose Create New if this account has never played online.,El servidor de perfiles no está devolviendo tu perfil ahora mismo. Tu perfil no se ha perdido. Elige OK para volver a intentarlo; elige Crear nuevo solo si esta cuenta nunca ha jugado en línea.
+Your network profile loaded.,Your network profile loaded.,Tu perfil de red se cargó.
+"Blocked an upload of an empty network profile, so it can't overwrite your real profile on the server.","Blocked an upload of an empty network profile, so it can't overwrite your real profile on the server.",Se bloqueó la subida de un perfil de red vacío para que no pueda sobrescribir tu perfil real en el servidor.
+Network profile from before %s will be restored the next time you enter Network mode.,Network profile from before %s will be restored the next time you enter Network mode.,El perfil de red de antes de %s se restaurará la próxima vez que entres al modo Network.
+Local save data from before %s will be restored the next time you start the game.,Local save data from before %s will be restored the next time you start the game.,Los datos de guardado locales de antes de %s se restaurarán la próxima vez que inicies el juego.
+No copy has been taken yet. One is taken the next time the game starts.,No copy has been taken yet. One is taken the next time the game starts.,Todavía no se ha hecho ninguna copia. Se hará la próxima vez que inicies el juego.
+"Before %s, taken %04u-%02u-%02u %02u:%02u","Before %s, taken %04u-%02u-%02u %02u:%02u","Antes de %s, copia del %04u-%02u-%02u %02u:%02u"
+Restore network profile,Restore network profile,Restaurar perfil de red
+Restore local save data,Restore local save data,Restaurar datos de guardado locales
+No network profile copy for this Steam account in this snapshot yet. It is taken the first time you enter Network mode with this version.,No network profile copy for this Steam account in this snapshot yet. It is taken the first time you enter Network mode with this version.,Esta copia todavía no tiene el perfil de red de esta cuenta de Steam. Se guarda la primera vez que entras al modo Network con esta versión.
+Couldn't schedule the restore. Check DEBUG.txt.,Couldn't schedule the restore. Check DEBUG.txt.,No se pudo programar la restauración. Revisa DEBUG.txt.
+Couldn't restore your network profile: there is no snapshot for this Steam account.,Couldn't restore your network profile: there is no snapshot for this Steam account.,No se pudo restaurar tu perfil de red: no hay ninguna copia para esta cuenta de Steam.
+Couldn't restore your network profile: the current one could not be saved first.,Couldn't restore your network profile: the current one could not be saved first.,No se pudo restaurar tu perfil de red: no se pudo guardar antes el perfil actual.
+Your network profile was restored to the snapshot taken before %s and is being uploaded.,Your network profile was restored to the snapshot taken before %s and is being uploaded.,Tu perfil de red se restauró a la copia de antes de %s y se está subiendo.
+Restore from a pre-update copy (cannot be undone),Restore from a pre-update copy (cannot be undone),Restaurar una copia de antes de la actualización (no se puede deshacer)
+"Only for when an update has broken your profile. The first time each mod version runs, it copies your local save data before the game starts, and your network profile the first time it downloads it. Restoring puts that copy back and throws away everything you earned since.","Only for when an update has broken your profile. The first time each mod version runs, it copies your local save data before the game starts, and your network profile the first time it downloads it. Restoring puts that copy back and throws away everything you earned since.","Solo para cuando una actualización ha roto tu perfil. La primera vez que se ejecuta cada versión del mod, copia tus datos de guardado locales antes de que empiece el juego, y tu perfil de red la primera vez que lo descarga. Restaurar vuelve a poner esa copia y descarta todo lo que hayas ganado desde entonces."
+A restore cannot be undone.,A restore cannot be undone.,Una restauración no se puede deshacer.
+I understand a restore cannot be undone,I understand a restore cannot be undone,Entiendo que una restauración no se puede deshacer
+Replace your network profile with the copy taken before %s? It happens the next time you enter Network mode. Everything you earned since that copy is lost.,Replace your network profile with the copy taken before %s? It happens the next time you enter Network mode. Everything you earned since that copy is lost.,¿Reemplazar tu perfil de red con la copia de antes de %s? Ocurre la próxima vez que entres al modo Network. Se pierde todo lo que hayas ganado desde esa copia.
+Replace your local save data with the copy taken before %s? It happens the next time you start the game. Everything you earned since that copy is lost.,Replace your local save data with the copy taken before %s? It happens the next time you start the game. Everything you earned since that copy is lost.,¿Reemplazar tus datos de guardado locales con la copia de antes de %s? Ocurre la próxima vez que inicies el juego. Se pierde todo lo que hayas ganado desde esa copia.
+This cannot be undone.,This cannot be undone.,Esto no se puede deshacer.
+"Restore, I understand it cannot be undone","Restore, I understand it cannot be undone","Restaurar, entiendo que no se puede deshacer"
+Move to Player 1,Move to Player 1,Mover al Jugador 1
+Move to Player 2,Move to Player 2,Mover al Jugador 2
+Game button,Game button,Botón del juego
+Bound to,Bound to,Asignado a
++ Bind,+ Bind,+ Asignar
+Press a button on %s for %s... (the game ignores input while listening),Press a button on %s for %s... (the game ignores input while listening),Presiona un botón en %s para %s... (el juego ignora la entrada mientras escucha)
+Reset buttons to default,Reset buttons to default,Restablecer botones
+"The new controller system is off (NewControllerSystem in Settings), or controller hooks are disabled on this platform.","The new controller system is off (NewControllerSystem in Settings), or controller hooks are disabled on this platform.","El nuevo sistema de controles está desactivado (NewControllerSystem en Ajustes), o los hooks de controles están desactivados en esta plataforma."
+"Forgets every device you moved by hand: keyboards go back to Player 1, the first controller to Player 1, the second to Player 2.","Forgets every device you moved by hand: keyboards go back to Player 1, the first controller to Player 1, the second to Player 2.","Olvida los dispositivos que moviste a mano: los teclados vuelven al Jugador 1, el primer control al Jugador 1 y el segundo al Jugador 2."
+Keyboard,Keyboard,Teclado
+Xbox controller,Xbox controller,Control de Xbox
+Arcade stick,Arcade stick,Arcade stick
+Test and buttons...,Test and buttons...,Probar y botones...
+unplugged,unplugged,desconectado
+always this player,always this player,siempre este jugador
+"Plug in a controller, or drag one here.","Plug in a controller, or drag one here.",Conecta un control o arrastra uno aquí.
+What the game sees,What the game sees,Lo que ve el juego
+Change this device's buttons,Change this device's buttons,Cambiar los botones de este dispositivo
+Done,Done,Listo
+Controller disconnected,Controller disconnected,Control desconectado
+%s was unplugged. Plug it back in and it returns to the same player.,%s was unplugged. Plug it back in and it returns to the same player.,%s se desconectó. Vuelve a conectarlo y regresa al mismo jugador.
+"Drag a keyboard or controller to the other player to switch sides. Controllers can be plugged in at any time: the first one joins Player 1, the second Player 2. Click one to test it.","Drag a keyboard or controller to the other player to switch sides. Controllers can be plugged in at any time: the first one joins Player 1, the second Player 2. Click one to test it.",Arrastra un teclado o control al otro jugador para cambiarlo de lado. Puedes conectar controles en cualquier momento: el primero se une al Jugador 1 y el segundo al Jugador 2. Haz clic en uno para probarlo.
+Reset sides,Reset sides,Restablecer lados
+Plays for,Plays for,Juega para
+"hidden, unplugged","hidden, unplugged","oculto, desconectado"
+hidden by you,hidden by you,oculto por ti
+never used,never used,nunca usado
+Hide this device,Hide this device,Ocultar este dispositivo
+Hidden devices (%d),Hidden devices (%d),Dispositivos ocultos (%d)
+A hidden device is being pressed. Open the list to see which one.,A hidden device is being pressed. Open the list to see which one.,Se está presionando un dispositivo oculto. Abre la lista para ver cuál.
+Show,Show,Mostrar
+Automatically detect controllers,Automatically detect controllers,Detectar controles automáticamente
+Notices controllers being plugged in and out while the game runs. Turn off only if your PC stutters when devices change; then use Refresh after plugging something in.,Notices controllers being plugged in and out while the game runs. Turn off only if your PC stutters when devices change; then use Refresh after plugging something in.,Detecta controles que se conectan y desconectan mientras el juego está abierto. Desactívalo solo si tu PC se traba cuando cambian los dispositivos; entonces usa Actualizar después de conectar algo.
+Rename...,Rename...,Renombrar...
+This device uses the buttons set below instead of the game's Button Settings.,This device uses the buttons set below instead of the game's Button Settings.,Este dispositivo usa los botones de abajo en lugar de la Configuración de botones del juego.
+Use the game's Button Settings again,Use the game's Button Settings again,Volver a usar la Configuración de botones del juego
+"Set this device's buttons in the game's own Button Settings (Options, character select, or the pause menu). They are remembered for this device, on either player.","Set this device's buttons in the game's own Button Settings (Options, character select, or the pause menu). They are remembered for this device, on either player.","Configura los botones de este dispositivo en la Configuración de botones del propio juego (Opciones, selección de personaje o el menú de pausa). Se recuerdan para este dispositivo, en cualquier jugador."
+Change this device's buttons in the mod instead,Change this device's buttons in the mod instead,Cambiar los botones de este dispositivo en el mod
+Drag onto Player 1 or Player 2 to use it there.,Drag onto Player 1 or Player 2 to use it there.,Arrástralo a Jugador 1 o Jugador 2 para usarlo ahí.
+Controller,Controller,Control
+PlayStation controller,PlayStation controller,Control de PlayStation
+Switch controller,Switch controller,Control de Switch
+Arcade stick (Xbox),Arcade stick (Xbox),Arcade stick (Xbox)
+Arcade stick (PlayStation),Arcade stick (PlayStation),Arcade stick (PlayStation)
+Arcade stick (Switch),Arcade stick (Switch),Arcade stick (Switch)
+Drop here to hide it,Drop here to hide it,Suéltalo aquí para ocultarlo
+Log what's happening now,Log what's happening now,Registrar lo que pasa ahora
+Found a controller problem? Press this right when it happens: everything about your controllers and your last button presses goes into DEBUG.txt in the BBCF_IM folder for the bug report.,Found a controller problem? Press this right when it happens: everything about your controllers and your last button presses goes into DEBUG.txt in the BBCF_IM folder for the bug report.,¿Encontraste un problema con un control? Presiona esto justo cuando pase: todo sobre tus controles y tus últimas pulsaciones se escribe en DEBUG.txt dentro de la carpeta BBCF_IM para el reporte.
+Written to DEBUG.txt as report #%d,Written to DEBUG.txt as report #%d,Escrito en DEBUG.txt como reporte #%d
+Debug logs are off. Turn on Generate debug logs in Settings first.,Debug logs are off. Turn on Generate debug logs in Settings first.,Los registros de depuración están desactivados. Activa Generate debug logs en Settings primero.
+Improvement Mod music replacement file,Improvement Mod music replacement file,Archivo de reemplazo de música de Improvement Mod
+Add songs,Add songs,Agregar canciones
+Import a music replacement file,Import a music replacement file,Importar un archivo de reemplazo de música
+"Load a music replacement file someone made, or one you exported before.","Load a music replacement file someone made, or one you exported before.","Carga un archivo de reemplazo de música que hizo otra persona, o uno que exportaste antes."
+Export your music replacements,Export your music replacements,Exportar tus reemplazos de música
+file not found,file not found,archivo no encontrado
+Replaces:,Replaces:,Reemplaza:
+was removed.,was removed.,fue quitada.
+Takes the song out of the list and puts back the original of every track it replaced. The file itself is not deleted.,Takes the song out of the list and puts back the original of every track it replaced. The file itself is not deleted.,Saca la canción de la lista y vuelve a poner la original en cada pista que reemplazaba. El archivo en sí no se borra.
+Import music replacements,Import music replacements,Importar reemplazos de música
+Keep the songs you have now and add these on top? The tracks this file sets are changed either way.,Keep the songs you have now and add these on top? The tracks this file sets are changed either way.,¿Mantener las canciones que tienes y agregar estas encima? Las pistas que define este archivo cambian de todas formas.
+Add on top,Add on top,Agregar encima
+Your other replacements stay as they are.,Your other replacements stay as they are.,Tus otros reemplazos se quedan como están.
+Replace everything,Replace everything,Reemplazar todo
+"Every song goes back to the original first, and your song list is cleared, so you get exactly what is in the file. Export first if you want to keep your current setup.","Every song goes back to the original first, and your song list is cleared, so you get exactly what is in the file. Export first if you want to keep your current setup.","Primero todas las canciones vuelven a la original y tu lista de canciones se vacía, así obtienes exactamente lo que trae el archivo. Exporta antes si quieres conservar tu configuración actual."
+Improvement Mod Jukebox playlist,Improvement Mod Jukebox playlist,Lista de reproducción de Jukebox de Improvement Mod
+"A playlist file holds all of your music: the ticked tracks, the settings above, your custom songs and your music replacements, the song files included. Save one per mood and swap between them any time, or share it as a music pack.","A playlist file holds all of your music: the ticked tracks, the settings above, your custom songs and your music replacements, the song files included. Save one per mood and swap between them any time, or share it as a music pack.","Un archivo de playlist guarda toda tu música: las pistas marcadas, los ajustes de arriba, tus canciones personalizadas y tus reemplazos de música, con los archivos de las canciones incluidos. Guarda uno por estado de ánimo y cámbialos cuando quieras, o compártelo como pack de música."
+Save playlist...,Save playlist...,Guardar lista...
+Save this Jukebox playlist,Save this Jukebox playlist,Guardar esta lista de Jukebox
+Load playlist...,Load playlist...,Cargar lista...
+Load a Jukebox playlist,Load a Jukebox playlist,Cargar una lista de Jukebox
+Recent,Recent,Recientes
+This file was moved or deleted. Click to take it off the list.,This file was moved or deleted. Click to take it off the list.,Este archivo se movió o se borró. Haz clic para quitarlo de la lista.
+"Working on the playlist, please wait...","Working on the playlist, please wait...","Procesando la lista, espera..."
+Import music file...,Import music file...,Importar archivo de música...
+Export music file...,Export music file...,Exportar archivo de música...
+"Saves everything here into one file - every song, what it replaces, its volume and whether it is on - so it works on any PC.","Saves everything here into one file - every song, what it replaces, its volume and whether it is on - so it works on any PC.","Guarda todo lo de aquí en un solo archivo - cada canción, lo que reemplaza, su volumen y si está activada - para que funcione en cualquier PC."
+Put every track back to normal,Put every track back to normal,Volver todas las pistas a la normalidad
+Switched off: the original plays.,Switched off: the original plays.,Desactivada: suena la original.
+Restart the game to hear this one.,Restart the game to hear this one.,Reinicia el juego para oír esta.
+Put the original back,Put the original back,Volver a la original
+Options,Options,Opciones
+"Rotation mode, what plays when a match starts and on a rematch, repeat, and resetting everything.","Rotation mode, what plays when a match starts and on a rematch, repeat, and resetting everything.","Modo de rotación, qué suena al empezar una partida y en la revancha, repetir y restablecer todo."
+Playlist,Playlist,Lista
+Ticked tracks out of all tracks. Only ticked tracks play in rotation.,Ticked tracks out of all tracks. Only ticked tracks play in rotation.,Pistas marcadas de todas las pistas. Solo las marcadas suenan en la rotación.
+Shortcuts,Shortcuts,Atajos
+next track,next track,siguiente pista
+this window,this window,esta ventana
+"Copies songs into the Jukebox's custom folder and converts them. Accepts every format the mod can read, not just MP3.","Copies songs into the Jukebox's custom folder and converts them. Accepts every format the mod can read, not just MP3.","Copia canciones a la carpeta personalizada de la Jukebox y las convierte. Acepta todos los formatos que el mod puede leer, no solo MP3."
+Nothing playing - the Jukebox plays during matches.,Nothing playing - the Jukebox plays during matches.,No suena nada - la Jukebox suena durante las partidas.
+Unknown track,Unknown track,Pista desconocida
+Double-click to play it now.,Double-click to play it now.,Doble clic para reproducirla ahora.
+Double-click it during a match to play it.,Double-click it during a match to play it.,Haz doble clic durante una partida para reproducirla.
+A song can't replace itself.,A song can't replace itself.,Una canción no puede reemplazarse a sí misma.
+Add from the game's soundtrack,Add from the game's soundtrack,Agregar de la banda sonora del juego
+Add music,Add music,Agregar música
+"Bring in songs, then choose which of the game's tracks each one replaces. One song can replace as many tracks as you like.","Bring in songs, then choose which of the game's tracks each one replaces. One song can replace as many tracks as you like.",Trae canciones y luego elige qué pistas del juego reemplaza cada una. Una canción puede reemplazar tantas pistas como quieras.
+Build its replacements again from the same song.,Build its replacements again from the same song.,Vuelve a crear sus reemplazos a partir de la misma canción.
+Choose a track to add. You choose what it replaces next.,Choose a track to add. You choose what it replaces next.,Elige una pista para agregar. Después eliges qué reemplaza.
+Choose the file to use instead of,Choose the file to use instead of,Elige el archivo a usar en lugar de
+Choose tracks,Choose tracks,Elegir pistas
+Choose tracks...,Choose tracks...,Elegir pistas...
+Choose what this song replaces on the right.,Choose what this song replaces on the right.,Elige a la derecha qué reemplaza esta canción.
+Click to choose the tracks.,Click to choose the tracks.,Haz clic para elegir las pistas.
+"Click what a song replaces to choose its tracks. Untick a song to hear the originals again without losing it. Open a song with its arrow to set each track on its own, and right-click for previews and more.","Click what a song replaces to choose its tracks. Untick a song to hear the originals again without losing it. Open a song with its arrow to set each track on its own, and right-click for previews and more.","Haz clic en lo que reemplaza una canción para elegir sus pistas. Desmarca una canción para volver a escuchar las originales sin perderla. Abre una canción con su flecha para ajustar cada pista por separado, y haz clic derecho para escucharla y más."
+Double-click to choose what it replaces. Right-click for more.,Double-click to choose what it replaces. Right-click for more.,Doble clic para elegir qué reemplaza. Clic derecho para más.
+From files...,From files...,Desde archivos...
+From the game's soundtrack...,From the game's soundtrack...,De la banda sonora del juego...
+Its tracks are at different volumes. Applying here sets them all to the same one.,Its tracks are at different volumes. Applying here sets them all to the same one.,Sus pistas tienen volúmenes distintos. Aplicar aquí las deja todas en el mismo.
+"Music replacement files, and undoing everything.","Music replacement files, and undoing everything.",Archivos de reemplazo de música y deshacer todo.
+"No music yet. Use Add music to bring in songs, then choose which of the game's tracks each one replaces.","No music yet. Use Add music to bring in songs, then choose which of the game's tracks each one replaces.",Todavía no hay música. Usa Agregar música para traer canciones y luego elige qué pistas del juego reemplaza cada una.
+Now plays:,Now plays:,Ahora suena:
+One of the game's own tracks.,One of the game's own tracks.,Una de las pistas del propio juego.
+Pick as many songs as you like at once.,Pick as many songs as you like at once.,Elige tantas canciones como quieras a la vez.
+Play this song,Play this song,Reproducir esta canción
+Put it on a track first to hear it.,Put it on a track first to hear it.,Ponla en una pista primero para escucharla.
+"Put this song on every track in this group, or take it off them all","Put this song on every track in this group, or take it off them all","Pon esta canción en todas las pistas de este grupo, o quítala de todas"
+Remove from the list,Remove from the list,Quitar de la lista
+"Show each track on its own, with its own switch and volume.","Show each track on its own, with its own switch and volume.","Muestra cada pista por separado, con su propio interruptor y volumen."
+"Swap this song for another file, keeping the tracks it replaces, their volume and their switches. Handy when the file was moved.","Swap this song for another file, keeping the tracks it replaces, their volume and their switches. Handy when the file was moved.","Cambia esta canción por otro archivo, conservando las pistas que reemplaza, su volumen y sus interruptores. Útil si el archivo se movió."
+"This song's file is gone, so it can't be put on new tracks. Right-click it and use a different file.","This song's file is gone, so it can't be put on new tracks. Right-click it and use a different file.","El archivo de esta canción ya no está, así que no se puede poner en pistas nuevas. Haz clic derecho y usa otro archivo."
+Ticking it hands it to this song.,Ticking it hands it to this song.,Marcarla se la pasa a esta canción.
+Tracks that play,Tracks that play,Pistas donde suena
+Untick to hear the original of this track again.,Untick to hear the original of this track again.,Desmarca para volver a escuchar la original de esta pista.
+"Untick to hear the originals again. The song stays set, ready to tick back on.","Untick to hear the originals again. The song stays set, ready to tick back on.","Desmarca para volver a escuchar las originales. La canción queda puesta, lista para marcarla de nuevo."
+Use a different file...,Use a different file...,Usar otro archivo...
+Use one of the game's own tracks in place of others.,Use one of the game's own tracks in place of others.,Usa una de las pistas del propio juego en lugar de otras.
+in your list,in your list,en tu lista
+instead:,instead:,en su lugar:
+nothing yet,nothing yet,nada todavía
+now plays in place of,now plays in place of,ahora suena en lugar de
+now:,now:,ahora:
+track(s) ticked,track(s) ticked,pista(s) marcada(s)
+Saving the playlist's songs,Saving the playlist's songs,Guardando las canciones de la playlist
+Unpacking the playlist's songs,Unpacking the playlist's songs,Descomprimiendo las canciones de la playlist
+Converting custom songs,Converting custom songs,Convirtiendo canciones personalizadas
+Converting music replacements,Converting music replacements,Convirtiendo reemplazos de música
+Saving the music file's songs,Saving the music file's songs,Guardando las canciones del archivo de música
+Unpacking the music file's songs,Unpacking the music file's songs,Descomprimiendo las canciones del archivo de música
+There was not enough free memory to convert this song right now,There was not enough free memory to convert this song right now,No había suficiente memoria libre para convertir esta canción en este momento
+"Converts again every replacement marked as needing a rebuild or as failed, from the song it was set to.","Converts again every replacement marked as needing a rebuild or as failed, from the song it was set to.","Vuelve a convertir cada reemplazo marcado como que necesita reconstruirse o como fallido, desde la canción que tenía."
+Every music replacement. The ones you have now are removed and their converted files deleted.,Every music replacement. The ones you have now are removed and their converted files deleted.,Todos los reemplazos de música. Los que tienes ahora se quitan y se borran sus archivos convertidos.
+Every track is back to normal.,Every track is back to normal.,Todas las pistas volvieron a la normalidad.
+Its custom songs are added to your custom songs folder. The ones you have are kept.,Its custom songs are added to your custom songs folder. The ones you have are kept.,Sus canciones personalizadas se agregan a tu carpeta de canciones personalizadas. Las que tienes se conservan.
+Load this playlist?,Load this playlist?,¿Cargar esta playlist?
+Next song,Next song,Siguiente canción
+Nothing ticked: this song leaves the list when you close this.,Nothing ticked: this song leaves the list when you close this.,Nada marcado: esta canción sale de la lista al cerrar esto.
+"Puts every track back to the original, deletes the converted files and empties the list.","Puts every track back to the original, deletes the converted files and empties the list.","Devuelve todas las pistas a la original, borra los archivos convertidos y vacía la lista."
+Rebuild the tracks that need it,Rebuild the tracks that need it,Reconstruir las pistas que lo necesitan
+Replaces your whole music setup - Jukebox and music replacements - with the one in the file. You are asked first.,Replaces your whole music setup - Jukebox and music replacements - with the one in the file. You are asked first.,Reemplaza toda tu configuración de música - Jukebox y reemplazos de música - por la del archivo. Se te pregunta antes.
+Save mine first...,Save mine first...,Guardar la mía primero...
+"Saves your current setup as a playlist, then asks you again.","Saves your current setup as a playlist, then asks you again.",Guarda tu configuración actual como playlist y luego te vuelve a preguntar.
+"Saves your whole music setup into one file: ticked tracks, every option, custom songs and music replacements, song files included.","Saves your whole music setup into one file: ticked tracks, every option, custom songs and music replacements, song files included.","Guarda toda tu configuración de música en un archivo: pistas marcadas, todas las opciones, canciones personalizadas y reemplazos de música, con los archivos de las canciones incluidos."
+Song,Song,Canción
+The original plays until this is fixed. Right-click and choose Rebuild.,The original plays until this is fixed. Right-click and choose Rebuild.,Suena la original hasta que esto se arregle. Clic derecho y elige Reconstruir.
+"This can't be undone. If you might want your current setup back, save it as a playlist first.","This can't be undone. If you might want your current setup back, save it as a playlist first.","Esto no se puede deshacer. Si podrías querer tu configuración actual de vuelta, guárdala como playlist primero."
+This replaces your WHOLE music setup with the one in the file:,This replaces your WHOLE music setup with the one in the file:,Esto reemplaza TODA tu configuración de música por la del archivo:
+"Those tracks play the original music until they are fixed. Right-click the song and choose Rebuild, or use ... > Rebuild the tracks that need it.","Those tracks play the original music until they are fixed. Right-click the song and choose Rebuild, or use ... > Rebuild the tracks that need it.","Esas pistas suenan con la música original hasta que se arreglen. Clic derecho en la canción y elige Reconstruir, o usa ... > Reconstruir las pistas que lo necesitan."
+"Which Jukebox tracks are ticked, and every Jukebox option.","Which Jukebox tracks are ticked, and every Jukebox option.","Qué pistas del Jukebox están marcadas, y todas las opciones del Jukebox."
+You have,You have,Tienes
+failed,failed,falló
+needs rebuilding,needs rebuilding,necesita reconstruirse
+replaced track(s) now.,replaced track(s) now.,pista(s) reemplazada(s) ahora.
+track(s)...,track(s)...,pista(s)...
+Failed:,Failed:,Falló:
+Needs rebuilding:,Needs rebuilding:,Necesita reconstruirse:
+The mod is off for this version of the game,The mod is off for this version of the game,El mod está desactivado para esta versión del juego
+"BlazBlue Centralfiction has been updated, and this version of the BBCF Improvement Mod (%s) does not support the new game version yet. The mod has turned itself off, so the game runs without it. Nothing in the game has been changed.","BlazBlue Centralfiction has been updated, and this version of the BBCF Improvement Mod (%s) does not support the new game version yet. The mod has turned itself off, so the game runs without it. Nothing in the game has been changed.","BlazBlue Centralfiction se actualizó, y esta versión del BBCF Improvement Mod (%s) todavía no es compatible con la nueva versión del juego. El mod se desactivó solo, así que el juego funciona sin él. No se modificó nada del juego."
+Open the mod's releases on GitHub,Open the mod's releases on GitHub,Abrir las versiones del mod en GitHub
+Don't show this again for this game version,Don't show this again for this game version,No volver a mostrar esto para esta versión del juego
+Press Cancel to stop showing this for this game version.,Press Cancel to stop showing this for this game version.,Pulsa Cancelar para no volver a mostrar esto para esta versión del juego.
+The full release notes are on GitHub.,The full release notes are on GitHub.,Las notas completas de la versión están en GitHub.
+A mod update for the new game version is available,A mod update for the new game version is available,Hay una actualización del mod para la nueva versión del juego
+"BlazBlue Centralfiction has been updated, and this version of the BBCF Improvement Mod (%s) does not support it, so the mod is off for now. %s supports the new game version.","BlazBlue Centralfiction has been updated, and this version of the BBCF Improvement Mod (%s) does not support it, so the mod is off for now. %s supports the new game version.","BlazBlue Centralfiction se actualizó, y esta versión del BBCF Improvement Mod (%s) no es compatible, así que el mod está desactivado por ahora. %s es compatible con la nueva versión del juego."
+Yes: update to %s now (the game closes and restarts)\nNo: ask me again next time\nCancel: skip this version,Yes: update to %s now (the game closes and restarts)\nNo: ask me again next time\nCancel: skip this version,Sí: actualizar a %s ahora (el juego se cierra y se reinicia)\nNo: preguntarme la próxima vez\nCancelar: omitir esta versión
+Update now,Update now,Actualizar ahora
+"Downloads %s, closes the game, installs the update and starts the game again.","Downloads %s, closes the game, installs the update and starts the game again.","Descarga %s, cierra el juego, instala la actualización y vuelve a abrir el juego."
+Play without the mod this time. You will be asked again the next time you start the game.,Play without the mod this time. You will be asked again the next time you start the game.,Jugar sin el mod esta vez. Se te volverá a preguntar la próxima vez que abras el juego.
+Do not offer %s again. Newer releases will still be offered.,Do not offer %s again. Newer releases will still be offered.,No volver a ofrecer %s. Se seguirán ofreciendo versiones más nuevas.
+Show release notes,Show release notes,Mostrar notas de la versión
+Hide release notes,Hide release notes,Ocultar notas de la versión
+Open the release on GitHub,Open the release on GitHub,Abrir la versión en GitHub
+Checking the download...,Checking the download...,Comprobando la descarga...
+Preparing the update...,Preparing the update...,Preparando la actualización...
+Downloading... %d%%,Downloading... %d%%,Descargando... %d%%
+The update could not be installed,The update could not be installed,No se pudo instalar la actualización
+"The game keeps running without the mod. You will be asked again the next time you start the game, or you can download the release from GitHub.","The game keeps running without the mod. You will be asked again the next time you start the game, or you can download the release from GitHub.","El juego sigue funcionando sin el mod. Se te volverá a preguntar la próxima vez que abras el juego, o puedes descargar la versión desde GitHub."
+Updating to %s,Updating to %s,Actualizando a %s
+"Update checks are turned off (CheckUpdates in settings.ini), so the mod cannot look for a release that supports this game version. Check the mod's releases on GitHub.","Update checks are turned off (CheckUpdates in settings.ini), so the mod cannot look for a release that supports this game version. Check the mod's releases on GitHub.","Las comprobaciones de actualizaciones están desactivadas (CheckUpdates en settings.ini), así que el mod no puede buscar una versión compatible con esta versión del juego. Revisa las versiones del mod en GitHub."
+Automatic updates are not available under Wine/Proton. Check the mod's releases on GitHub for one that supports this game version.,Automatic updates are not available under Wine/Proton. Check the mod's releases on GitHub for one that supports this game version.,Las actualizaciones automáticas no están disponibles en Wine/Proton. Revisa las versiones del mod en GitHub para encontrar una compatible con esta versión del juego.
+"When a mod release that supports this game version comes out, the mod will offer to install it here the next time you start the game.","When a mod release that supports this game version comes out, the mod will offer to install it here the next time you start the game.","Cuando salga una versión del mod compatible con esta versión del juego, el mod te ofrecerá instalarla aquí la próxima vez que abras el juego."
+Player Rooms,Player Rooms,Salas de jugadores
+Show player room list config window,Show player room list config window,Mostrar ventana de configuración de la lista de salas
+"Automatically opens a window while the player room list is on screen, with sorting (connection, player count, room size, name) and filters for that list. It keeps its own settings, separate from the ranked list's. Closing that window is the same as unchecking this.","Automatically opens a window while the player room list is on screen, with sorting (connection, player count, room size, name) and filters for that list. It keeps its own settings, separate from the ranked list's. Closing that window is the same as unchecking this.","Abre automáticamente una ventana mientras la lista de salas de jugadores está en pantalla, con orden (conexión, cantidad de jugadores, tamaño de sala, nombre) y filtros para esa lista. Tiene su propia configuración, separada de la de la lista clasificatoria. Cerrar esa ventana es lo mismo que desmarcar esto."
+Player Room List Config,Player Room List Config,Configuración de la lista de salas
+Sort room list,Sort room list,Ordenar lista de salas
+Most to Fewest Players,Most to Fewest Players,De más a menos jugadores
+Fewest to Most Players,Fewest to Most Players,De menos a más jugadores
+Largest to Smallest Room,Largest to Smallest Room,De sala más grande a más pequeña
+Smallest to Largest Room,Smallest to Largest Room,De sala más pequeña a más grande
+"Reorders the player room list itself. Connection order matches the list's own Delay rating (0-4) once the game has measured it for a room, updating as it changes. Player counts are the ones the list itself shows, as of the last search.","Reorders the player room list itself. Connection order matches the list's own Delay rating (0-4) once the game has measured it for a room, updating as it changes. Player counts are the ones the list itself shows, as of the last search.","Reordena la propia lista de salas de jugadores. El orden por conexión sigue la calificación de Delay (0-4) de la lista en cuanto el juego la mide para cada sala, y se actualiza cuando cambia. La cantidad de jugadores es la que muestra la propia lista, según la última búsqueda."
+Hides rooms whose Delay rating (0-4) is below the selected level. Rooms whose rating hasn't been measured yet stay visible until it resolves; rows are hidden and restored live as ratings change.,Hides rooms whose Delay rating (0-4) is below the selected level. Rooms whose rating hasn't been measured yet stay visible until it resolves; rows are hidden and restored live as ratings change.,Oculta las salas cuya calificación de Delay (0-4) está por debajo del nivel elegido. Las salas cuya calificación aún no se midió siguen visibles hasta que se resuelva; las filas se ocultan y restauran en vivo a medida que cambian las calificaciones.
+Hidden rooms,Hidden rooms,Salas ocultas
+No rooms are currently hidden.,No rooms are currently hidden.,No hay salas ocultas en este momento.
+"360 and 720 are shorthand for full circles: 360 is 412369874 and 720 is 41236987412369874, so 360A is a 360 super with A on its last frame.","360 and 720 are shorthand for full circles: 360 is 412369874 and 720 is 41236987412369874, so 360A is a 360 super with A on its last frame.","360 y 720 son atajos para círculos completos: 360 es 412369874 y 720 es 41236987412369874, así que 360A es un súper de 360 con A en su último frame."
+Run the game in 4 GB mode?,Run the game in 4 GB mode?,¿Correr el juego en modo 4 GB?
+"BBCF is a 32-bit game and only gets 2 GB of memory. In long sessions that memory runs out, and the game closes by itself when a match or a replay loads.","BBCF is a 32-bit game and only gets 2 GB of memory. In long sessions that memory runs out, and the game closes by itself when a match or a replay loads.",BBCF es un juego de 32 bits y solo tiene 2 GB de memoria. En sesiones largas esa memoria se agota y el juego se cierra solo al cargar una partida o una repetición.
+The mod can run the game with 4 GB instead. If you accept:,The mod can run the game with 4 GB instead. If you accept:,El mod puede correr el juego con 4 GB. Si aceptás:
+"The mod makes a copy of BBCF.exe called BBCF_IM_4GB.exe, with one setting changed so Windows gives it 4 GB. Your BBCF.exe is not modified.","The mod makes a copy of BBCF.exe called BBCF_IM_4GB.exe, with one setting changed so Windows gives it 4 GB. Your BBCF.exe is not modified.","El mod hace una copia de BBCF.exe llamada BBCF_IM_4GB.exe, con una sola opción cambiada para que Windows le dé 4 GB. Tu BBCF.exe no se modifica."
+"From then on, starting the game from Steam starts that copy. Your saves, settings and Steam work as before.","From then on, starting the game from Steam starts that copy. Your saves, settings and Steam work as before.","A partir de ahí, abrir el juego desde Steam abre esa copia. Tus partidas guardadas, tu configuración y Steam funcionan igual que antes."
+"The game closes and starts again by itself, once, right now.","The game closes and starts again by itself, once, right now.","El juego se cierra y se vuelve a abrir solo, una vez, ahora mismo."
+"If you ever remove the mod, the game just starts normally again. You can turn this off at any time in the mod's Settings (4 GB mode).","If you ever remove the mod, the game just starts normally again. You can turn this off at any time in the mod's Settings (4 GB mode).","Si alguna vez sacás el mod, el juego vuelve a abrir normal. Podés desactivarlo cuando quieras en la Configuración del mod (Modo 4 GB)."
+Could not switch to 4 GB mode:,Could not switch to 4 GB mode:,No se pudo pasar al modo 4 GB:
+Restart in 4 GB mode,Restart in 4 GB mode,Reiniciar en modo 4 GB
+"You are running the game through Wine or Proton. 4 GB mode has not been tested there. If the game does not start afterwards, set LargeAddressSpace=0 in settings.ini.","You are running the game through Wine or Proton. 4 GB mode has not been tested there. If the game does not start afterwards, set LargeAddressSpace=0 in settings.ini.","Estás corriendo el juego con Wine o Proton. El modo 4 GB no fue probado ahí. Si después el juego no arranca, poné LargeAddressSpace=0 en settings.ini."
+Not now,Not now,Ahora no
+"No, don't ask again","No, don't ask again","No, no preguntar de nuevo"
+"Graphics and compatibility settings you gave BBCF.exe in Windows carry over to the copy. If Windows Firewall has rules for BBCF.exe, Windows asks once for permission to copy them too.","Graphics and compatibility settings you gave BBCF.exe in Windows carry over to the copy. If Windows Firewall has rules for BBCF.exe, Windows asks once for permission to copy them too.","La configuración de gráficos y de compatibilidad que le diste a BBCF.exe en Windows pasa a la copia. Si el Firewall de Windows tiene reglas para BBCF.exe, Windows te pide permiso una vez para copiarlas también."
+Today,Today,Hoy
+Yesterday,Yesterday,Ayer
+Last 7 days,Last 7 days,Últimos 7 días
+All time,All time,Total
+match,match,partida
+matches,matches,partidas
+No matches,No matches,Sin partidas
+Time,Time,Hora
+Result,Result,Resultado
+WIN,WIN,VICTORIA
+LOSE,LOSE,DERROTA
+All characters,All characters,Todos los personajes
+No ranked matches recorded yet.,No ranked matches recorded yet.,Todavía no hay partidas ranked registradas.
+"Every ranked match you play from now on shows up here, with how it moved your LP.","Every ranked match you play from now on shows up here, with how it moved your LP.","Cada partida ranked que juegues a partir de ahora aparece acá, con cuánto LP te movió."
+Rank History,Rank History,Historial de rango
+Rank history,Rank history,Historial de rango
+Ranked leaderboard,Ranked leaderboard,Tabla de clasificación ranked
+"Every ranked match you have played with the mod, day by day: who you played, whether you won, how much LP it was worth, and when you ranked up or down.","Every ranked match you have played with the mod, day by day: who you played, whether you won, how much LP it was worth, and when you ranked up or down.","Cada partida ranked que jugaste con el mod, día por día: contra quién, si ganaste, cuánto LP valió y cuándo subiste o bajaste de rango."
+%s to %s,%s to %s,%s para %s
+Into this rank,Into this rank,Dentro de este rango
+Left to %s,Left to %s,Falta para %s
+Total LP,Total LP,LP total
+Promotion,Promotion,Ascenso
+Demotion,Demotion,Descenso
+Clear history...,Clear history...,Borrar historial...
+Clear rank history?###ClearRankHistory,Clear rank history?###ClearRankHistory,¿Borrar el historial de rango?###ClearRankHistory
+This deletes all %zu ranked matches recorded for this Steam account.,This deletes all %zu ranked matches recorded for this Steam account.,Esto borra las %zu partidas ranked registradas para esta cuenta de Steam.
+Your rank and LP are not affected. This cannot be undone.,Your rank and LP are not affected. This cannot be undone.,Tu rango y tu LP no cambian. No se puede deshacer.
+Match settings,Match settings,Ajustes de la partida
+Close PC & connection stats,Close PC & connection stats,Cerrar datos de PC y conexión
+Open PC & connection stats,Open PC & connection stats,Abrir datos de PC y conexión
+"A separate window with how fast each PC runs the game, the connection between the players, and who is causing any lag. Also Ctrl+F2.","A separate window with how fast each PC runs the game, the connection between the players, and who is causing any lag. Also Ctrl+F2.","Una ventana aparte con qué tan rápido corre el juego cada PC, la conexión entre los jugadores, y quién causa el lag. También Ctrl+F2."
+Role,Role,Rol
+In room,In room,En la sala
+Another match,Another match,Otra partida
+Playing,Playing,Jugando
+Older mod,Older mod,Mod viejo
+"Runs a version of the mod older than 8.9.2, which does not say which version it is.","Runs a version of the mod older than 8.9.2, which does not say which version it is.","Usa una versión del mod anterior a la 8.9.2, que no informa qué versión es."
+No mod,No mod,Sin mod
+No reply to the mod's room handshake: this player runs the plain game. Someone who has only just joined can show this for a moment.,No reply to the mod's room handshake: this player runs the plain game. Someone who has only just joined can show this for a moment.,Sin respuesta al saludo del mod en la sala: este jugador usa el juego sin mod. Alguien que recién entró puede mostrar esto un momento.
+Measuring...,Measuring...,Midiendo...
+Too slow for 60 FPS,Too slow for 60 FPS,Muy lenta para 60 FPS
+Dropping frames,Dropping frames,Perdiendo frames
+"OK, little headroom","OK, little headroom","OK, poco margen"
+Good,Good,Bien
+Rollback: OK,Rollback: OK,Rollback: OK
+Rollback: may lag,Rollback: may lag,Rollback: puede trabarse
+Rollback: none yet,Rollback: none yet,Rollback: ninguno todavía
+Rollback: too few to judge,Rollback: too few to judge,Rollback: muy pocos para juzgar
+"%u, deepest %u f","%u, deepest %u f","%u, la más profunda %u f"
+longest,longest,máx.
+%.2f ms + %.2f ms/frame,%.2f ms + %.2f ms/frame,%.2f ms + %.2f ms/frame
+99+ (needs %d),99+ (needs %d),99+ (necesita %d)
+%d (needs %d),%d (needs %d),%d (necesita %d)
+%u (%u frames),%u (%u frames),%u (%u frames)
+Steam relay,Steam relay,Relay de Steam
+Direct,Direct,Directa
+Checking... give it a few seconds of play.,Checking... give it a few seconds of play.,Revisando... dale unos segundos de juego.
+Nobody's - it is running smoothly.,Nobody's - it is running smoothly.,De nadie: todo corre fluido.
+"The connection is unsteady, but it is not clear whose side it is.","The connection is unsteady, but it is not clear whose side it is.","La conexión es inestable, pero no está claro de qué lado es."
+The route: Steam can't connect you directly and detours through its servers.,The route: Steam can't connect you directly and detours through its servers.,La ruta: Steam no puede conectarlos directo y da un rodeo por sus servidores.
+Nobody's fault - you are just far apart.,Nobody's fault - you are just far apart.,Culpa de nadie: simplemente están lejos.
+The route: the connection takes a detour - it should be faster.,The route: the connection takes a detour - it should be faster.,La ruta: la conexión da un rodeo; debería ser más rápida.
+Struggling (can't hold 60 FPS),Struggling (can't hold 60 FPS),Le cuesta (no aguanta 60 FPS)
+Checking...,Checking...,Revisando...
+Unstable,Unstable,Inestable
+Slow line,Slow line,Línea lenta
+You,You,Tú
+Recommendation: no VPN needed - the ping is what your locations allow.,Recommendation: no VPN needed - the ping is what your locations allow.,Recomendación: no hace falta VPN; el ping es el que permiten sus ubicaciones.
+"Recommendation: no VPN needed - the route is as short as it can be. Your own line is slow to reach the internet; only a better connection lowers that.","Recommendation: no VPN needed - the route is as short as it can be. Your own line is slow to reach the internet; only a better connection lowers that.","Recomendación: no hace falta VPN; la ruta es la más corta posible. Tu propia línea tarda en llegar a internet; solo una mejor conexión baja eso."
+"Recommendation: no VPN needed - the route is as short as it can be. Your opponent's line is slow to reach the internet; only a better connection lowers that.","Recommendation: no VPN needed - the route is as short as it can be. Your opponent's line is slow to reach the internet; only a better connection lowers that.","Recomendación: no hace falta VPN; la ruta es la más corta posible. La línea de tu rival tarda en llegar a internet; solo una mejor conexión baja eso."
+"Recommendation: no VPN needed - the route is as short as it can be. %s's line is slow to reach the internet; only a better connection lowers that.","Recommendation: no VPN needed - the route is as short as it can be. %s's line is slow to reach the internet; only a better connection lowers that.","Recomendación: no hace falta VPN; la ruta es la más corta posible. La línea de %s tarda en llegar a internet; solo una mejor conexión baja eso."
+Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - the path between your two providers is the slow part.,Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - the path between your two providers is the slow part.,Recomendación: cualquiera de los dos podría probar una VPN (por ej. Cloudflare WARP); lo lento es el camino entre sus dos proveedores.
+"Route check off: the connection goes through Steam's servers (no direct connection), so routes can't be compared.","Route check off: the connection goes through Steam's servers (no direct connection), so routes can't be compared.","Revisión de ruta desactivada: la conexión pasa por los servidores de Steam (sin conexión directa), así que no se pueden comparar rutas."
+Route check: waiting for both sides' numbers.,Route check: waiting for both sides' numbers.,Revisión de ruta: esperando los números de ambos lados.
+Route check: needs both players on this mod version.,Route check: needs both players on this mod version.,Revisión de ruta: necesita a los dos jugadores con esta versión del mod.
+Wi-Fi,Wi-Fi,Wi-Fi
+Wired,Wired,Por cable
+Status,Status,Estado
+on Wi-Fi,on Wi-Fi,por Wi-Fi
+Copy stats,Copy stats,Copiar datos
+"Copies what this window says, with each player's mod version and all the numbers, as text ready to paste into Discord.","Copies what this window says, with each player's mod version and all the numbers, as text ready to paste into Discord.","Copia lo que dice esta ventana, con la versión del mod de cada jugador y todos los números, como texto listo para pegar en Discord."
+"Shows during an online match, for both players and for spectators: whether each PC keeps up, how good each connection is, and whose side any lag is on.","Shows during an online match, for both players and for spectators: whether each PC keeps up, how good each connection is, and whose side any lag is on.","Se muestra durante una partida online, para los dos jugadores y para los espectadores: si cada PC da abasto, qué tan buena es cada conexión, y de qué lado está el lag."
+"If it lags, whose side is it on?","If it lags, whose side is it on?","Si hay lag, ¿de qué lado está?"
+That side is on Wi-Fi: a cable will most likely fix it.,That side is on Wi-Fi: a cable will most likely fix it.,Ese lado está por Wi-Fi: un cable muy probablemente lo arregle.
+"That side is already wired, so it is the line itself or something else using it (downloads, streams, other devices).","That side is already wired, so it is the line itself or something else using it (downloads, streams, other devices).","Ese lado ya está por cable, así que es la línea en sí o algo más que la usa (descargas, streams, otros dispositivos)."
+Offline test: your side only,Offline test: your side only,Prueba offline: solo tu lado
+PC,PC,PC
+"Whether this PC runs the game at a full 60 frames per second. If one PC can't, the game slows down for both players.","Whether this PC runs the game at a full 60 frames per second. If one PC can't, the game slows down for both players.","Si esta PC corre el juego a 60 frames por segundo completos. Si una PC no puede, el juego se ralentiza para los dos jugadores."
+Connection,Connection,Conexión
+"Good: this player's messages arrive steadily and their line is quick. Unstable: their messages arrive with long pauses (often Wi-Fi or a busy line). Slow line: their internet is slow to reach even Valve's nearest server (measured by Steam), so it adds delay to every match.","Good: this player's messages arrive steadily and their line is quick. Unstable: their messages arrive with long pauses (often Wi-Fi or a busy line). Slow line: their internet is slow to reach even Valve's nearest server (measured by Steam), so it adds delay to every match.","Buena: los mensajes de este jugador llegan de forma pareja y su línea es rápida. Inestable: sus mensajes llegan con pausas largas (a menudo Wi-Fi o una línea cargada). Línea lenta: su internet tarda en llegar incluso al servidor de Valve más cercano (medido por Steam), así que suma demora a cada partida."
+Ping between you: %u ms (%s) - your locations allow about %d ms,Ping between you: %u ms (%s) - your locations allow about %d ms,Ping entre ustedes: %u ms (%s); sus ubicaciones permiten unos %d ms
+Ping between you: %u ms (%s),Ping between you: %u ms (%s),Ping entre ustedes: %u ms (%s)
+How long a message takes to go to the other player and back. Under about 60 ms feels local; over about 100 ms the game has to correct more often. The ping is shared by both players - the Connection row says whose line adds to it.,How long a message takes to go to the other player and back. Under about 60 ms feels local; over about 100 ms the game has to correct more often. The ping is shared by both players - the Connection row says whose line adds to it.,Cuánto tarda un mensaje en ir al otro jugador y volver. Debajo de unos 60 ms se siente local; arriba de unos 100 ms el juego tiene que corregir más seguido. El ping es compartido por los dos jugadores: la fila Conexión dice qué línea suma.
+Route: through Steam's servers (no direct connection),Route: through Steam's servers (no direct connection),Ruta: por los servidores de Steam (sin conexión directa)
+Route: direct,Route: direct,Ruta: directa
+Ping between you: not measured yet,Ping between you: not measured yet,Ping entre ustedes: todavía sin medir
+Details,Details,Detalles
+Whether each PC keeps up with 60 FPS (first line) and can absorb the rollbacks this connection produces without slowing down (second line).,Whether each PC keeps up with 60 FPS (first line) and can absorb the rollbacks this connection produces without slowing down (second line).,Si cada PC aguanta 60 FPS (primera línea) y puede absorber los rollbacks que produce esta conexión sin ralentizarse (segunda línea).
+%s's numbers: %.0f s ago,%s's numbers: %.0f s ago,Números de %s: hace %.0f s
+Test: spectator view with fake players,Test: spectator view with fake players,Prueba: vista de espectador con jugadores falsos
+"In-development check, offline only: shows the spectator layout fed by made-up player reports pushed through the same receive code as real ones. It cycles through ten situations every 6 seconds (the connection icons follow it too).","In-development check, offline only: shows the spectator layout fed by made-up player reports pushed through the same receive code as real ones. It cycles through ten situations every 6 seconds (the connection icons follow it too).","Prueba en desarrollo, solo offline: muestra la vista de espectador alimentada con reportes inventados de jugadores, pasados por el mismo código de recepción que los reales. Recorre diez situaciones cada 6 segundos (los iconos de conexión también las siguen)."
+Game+Draw,Game+Draw,Juego+Dibujo
+"How fast this PC runs one full game frame - the game update and the drawing - compared with what 60 FPS needs. 100% is exactly enough; below 100% the game cannot hold 60 FPS and both players feel it. Measured without the frame limiter or vsync wait, as the typical (90th percentile) frame of the last 2 seconds.","How fast this PC runs one full game frame - the game update and the drawing - compared with what 60 FPS needs. 100% is exactly enough; below 100% the game cannot hold 60 FPS and both players feel it. Measured without the frame limiter or vsync wait, as the typical (90th percentile) frame of the last 2 seconds.","Qué tan rápido esta PC corre un frame completo del juego (actualización y dibujo) comparado con lo que piden 60 FPS. 100% alcanza justo; debajo de 100% el juego no aguanta 60 FPS y lo sienten los dos jugadores. Se mide sin el limitador de frames ni la espera de vsync, como el frame típico (percentil 90) de los últimos 2 segundos."
+Resim,Resim,Resim
+"How fast this PC re-simulates frames during a rollback, compared with a 60 FPS frame. A rollback redoes several frames inside a single frame, so this needs to be well above 100%. The bar shows how many rollback frames fit in one frame; the tick is 8, the most the game ever does.","How fast this PC re-simulates frames during a rollback, compared with a 60 FPS frame. A rollback redoes several frames inside a single frame, so this needs to be well above 100%. The bar shows how many rollback frames fit in one frame; the tick is 8, the most the game ever does.","Qué tan rápido esta PC re-simula frames durante un rollback, comparado con un frame a 60 FPS. Un rollback rehace varios frames dentro de un solo frame, así que esto tiene que estar bien por encima de 100%. La barra muestra cuántos frames de rollback entran en un frame; la marca es 8, lo máximo que hace el juego."
+Ping,Ping,Ping
+"Round trip time between the two of you, as the game's netcode measures it once a second. Higher ping means deeper rollbacks; that is distance, not a fault.","Round trip time between the two of you, as the game's netcode measures it once a second. Higher ping means deeper rollbacks; that is distance, not a fault.","Tiempo de ida y vuelta entre ustedes, medido por el netcode del juego una vez por segundo. Más ping significa rollbacks más profundos; eso es distancia, no una falla."
+Rollbacks (2 s),Rollbacks (2 s),Rollbacks (2 s)
+"How many times the game rolled back in the last 2 seconds, and the deepest one in frames. A few shallow rollbacks are normal online.","How many times the game rolled back in the last 2 seconds, and the deepest one in frames. A few shallow rollbacks are normal online.","Cuántas veces hizo rollback el juego en los últimos 2 segundos, y el más profundo en frames. Unos pocos rollbacks cortos son normales online."
+Frame cost,Frame cost,Costo por frame
+"Game+Draw time in milliseconds: average / typical (90th percentile) / worst, over the last 2 seconds. A 60 FPS frame is 16.7 ms.","Game+Draw time in milliseconds: average / typical (90th percentile) / worst, over the last 2 seconds. A 60 FPS frame is 16.7 ms.","Tiempo de Juego+Dibujo en milisegundos: promedio / típico (percentil 90) / peor, en los últimos 2 segundos. Un frame a 60 FPS dura 16,7 ms."
+Mod overlay,Mod overlay,Overlay del mod
+"The part of the average frame cost that is this mod's own work: its overlay windows and per-frame managers. Included in Game+Draw, since the PC has to do it too.","The part of the average frame cost that is this mod's own work: its overlay windows and per-frame managers. Included in Game+Draw, since the PC has to do it too.","La parte del costo promedio por frame que es trabajo de este mod: sus ventanas del overlay y sus tareas por frame. Se incluye en Juego+Dibujo, porque la PC también tiene que hacerlo."
+Real FPS,Real FPS,FPS reales
+"Frames actually shown per second, and the longest gap between two frames, over the last 2 seconds. This also catches a slow graphics card, which Game+Draw cannot see.","Frames actually shown per second, and the longest gap between two frames, over the last 2 seconds. This also catches a slow graphics card, which Game+Draw cannot see.","Frames realmente mostrados por segundo, y el mayor intervalo entre dos frames, en los últimos 2 segundos. Esto también detecta una placa de video lenta, que Juego+Dibujo no puede ver."
+Resim cost,Resim cost,Costo de resim
+"What one rollback costs: a fixed part (loading the saved moment) plus a part per re-simulated frame, worked out from the last 64 rollbacks.","What one rollback costs: a fixed part (loading the saved moment) plus a part per re-simulated frame, worked out from the last 64 rollbacks.","Lo que cuesta un rollback: una parte fija (cargar el momento guardado) más una parte por frame re-simulado, calculado con los últimos 64 rollbacks."
+Rollback headroom,Rollback headroom,Margen de rollback
+"How many rollback frames fit in one 60 FPS frame on top of a normal frame, and how many this connection realistically needs (from the ping, plus a margin). Below that, deep rollbacks could slow the game down. Judged only after 8 rollbacks.","How many rollback frames fit in one 60 FPS frame on top of a normal frame, and how many this connection realistically needs (from the ping, plus a margin). Below that, deep rollbacks could slow the game down. Judged only after 8 rollbacks.","Cuántos frames de rollback entran en un frame a 60 FPS además de un frame normal, y cuántos necesita realmente esta conexión (según el ping, más un margen). Por debajo de eso, los rollbacks profundos podrían ralentizar el juego. Se juzga solo después de 8 rollbacks."
+Rollbacks (match),Rollbacks (match),Rollbacks (partida)
+"Rollbacks this match, and how many frames they re-simulated in total.","Rollbacks this match, and how many frames they re-simulated in total.","Rollbacks en esta partida, y cuántos frames re-simularon en total."
+Jitter,Jitter,Jitter
+"How much the ping changes from one second to the next. A steady connection stays under about 10 ms; big swings mean an unstable connection (Wi-Fi, a busy line).","How much the ping changes from one second to the next. A steady connection stays under about 10 ms; big swings mean an unstable connection (Wi-Fi, a busy line).","Cuánto cambia el ping de un segundo al siguiente. Una conexión estable queda debajo de unos 10 ms; saltos grandes indican una conexión inestable (Wi-Fi, una línea cargada)."
+Longest silence,Longest silence,Mayor silencio
+"The longest stretch in the last 2 seconds with no packet from the other player. The game sends every frame, so anything past about 120 ms is a hiccup: packets lost or held up on the way. In your column it is their packets reaching you; in theirs, yours reaching them.","The longest stretch in the last 2 seconds with no packet from the other player. The game sends every frame, so anything past about 120 ms is a hiccup: packets lost or held up on the way. In your column it is their packets reaching you; in theirs, yours reaching them.","El tramo más largo de los últimos 2 segundos sin ningún paquete del otro jugador. El juego envía en cada frame, así que más de unos 120 ms es un corte: paquetes perdidos o demorados en el camino. En tu columna son sus paquetes llegando a ti; en la suya, los tuyos llegando a él."
+Unconfirmed frames,Unconfirmed frames,Frames sin confirmar
+"The most frames the game had to guess the other player's input for, in the last 2 seconds. This is how deep a rollback could get right now.","The most frames the game had to guess the other player's input for, in the last 2 seconds. This is how deep a rollback could get right now.","La mayor cantidad de frames en que el juego tuvo que adivinar el input del otro jugador, en los últimos 2 segundos. Es lo profundo que podría ser un rollback ahora."
+Unacked inputs,Unacked inputs,Inputs sin confirmar
+Inputs this side has sent that the other side has not confirmed yet. It climbs when packets are lost or the connection stalls.,Inputs this side has sent that the other side has not confirmed yet. It climbs when packets are lost or the connection stalls.,Inputs que este lado envió y el otro todavía no confirmó. Sube cuando se pierden paquetes o la conexión se traba.
+The netcode's estimate of how far ahead each side's game runs (this side / the other side). The side ahead waits for the other now and then; a large steady number usually means one PC is slow.,The netcode's estimate of how far ahead each side's game runs (this side / the other side). The side ahead waits for the other now and then; a large steady number usually means one PC is slow.,La estimación del netcode de cuánto se adelanta el juego de cada lado (este lado / el otro). El lado adelantado espera al otro cada tanto; un número grande y constante suele indicar que una PC es lenta.
+Route,Route,Ruta
+Whether Steam sends your traffic directly to the other player or through Valve's relay servers. A relay adds some ping but is not itself a problem.,Whether Steam sends your traffic directly to the other player or through Valve's relay servers. A relay adds some ping but is not itself a problem.,Si Steam envía tu tráfico directo al otro jugador o por los servidores relay de Valve. Un relay suma algo de ping pero no es un problema en sí.
+Ping to nearest Valve server,Ping to nearest Valve server,Ping al servidor de Valve más cercano
+"This player's own line: the ping from their PC to the closest of Valve's servers, measured by Steam. It does not depend on the opponent, so it shows whose line adds delay. Above about 60 ms the line itself is slow (Wi-Fi, a long distance to the nearest server, or a slow connection).","This player's own line: the ping from their PC to the closest of Valve's servers, measured by Steam. It does not depend on the opponent, so it shows whose line adds delay. Above about 60 ms the line itself is slow (Wi-Fi, a long distance to the nearest server, or a slow connection).","La línea propia de este jugador: el ping de su PC al servidor de Valve más cercano, medido por Steam. No depende del rival, así que muestra qué línea suma demora. Arriba de unos 60 ms la línea en sí es lenta (Wi-Fi, mucha distancia al servidor más cercano, o una conexión lenta)."
+No opponent,No opponent,Sin rival
+Waiting...,Waiting...,Esperando...
+No reply,No reply,Sin respuesta
+No update,No update,Sin datos nuevos
+n/a,n/a,n/d
+This player has not been found in the room yet.,This player has not been found in the room yet.,Este jugador todavía no aparece en la sala.
+"This player is not running the Improvement Mod, so there are no numbers from their side. The ping and your own side still work.","This player is not running the Improvement Mod, so there are no numbers from their side. The ping and your own side still work.","Este jugador no usa el Improvement Mod, así que no hay números de su lado. El ping y tu propio lado siguen funcionando."
+"This player runs a version of the mod older than 8.9.2, which cannot share these numbers. They need to update.","This player runs a version of the mod older than 8.9.2, which cannot share these numbers. They need to update.","Este jugador usa una versión del mod anterior a la 8.9.2, que no puede compartir estos números. Tiene que actualizar."
+Asking this player's mod for its numbers. They arrive about a second after this window opens.,Asking this player's mod for its numbers. They arrive about a second after this window opens.,Pidiéndole los números al mod de este jugador. Llegan alrededor de un segundo después de abrir esta ventana.
+This player's mod did not answer. It is probably an early test version.,This player's mod did not answer. It is probably an early test version.,El mod de este jugador no respondió. Probablemente sea una versión de prueba temprana.
+This player's numbers stopped arriving.,This player's numbers stopped arriving.,Los números de este jugador dejaron de llegar.
+Both PCs keep up and the connection is steady. A few small rollbacks are normal online.,Both PCs keep up and the connection is steady. A few small rollbacks are normal online.,Las dos PCs dan abasto y la conexión es estable. Unos pocos rollbacks chicos son normales online.
+"The game has to wait for the slower PC, so both players feel it. Closing other programs or lowering the graphics settings can help.","The game has to wait for the slower PC, so both players feel it. Closing other programs or lowering the graphics settings can help.","El juego tiene que esperar a la PC más lenta, así que lo sienten los dos jugadores. Cerrar otros programas o bajar la calidad gráfica puede ayudar."
+Messages from that side arrive with long pauses - usually Wi-Fi or someone else using the connection. A cable instead of Wi-Fi usually fixes it.,Messages from that side arrive with long pauses - usually Wi-Fi or someone else using the connection. A cable instead of Wi-Fi usually fixes it.,Los mensajes de ese lado llegan con pausas largas: suele ser Wi-Fi o alguien más usando la conexión. Un cable en lugar de Wi-Fi suele arreglarlo.
+Messages arrive unevenly. Wi-Fi or a busy connection on either side can do this; a cable instead of Wi-Fi is the first thing to try.,Messages arrive unevenly. Wi-Fi or a busy connection on either side can do this; a cable instead of Wi-Fi is the first thing to try.,Los mensajes llegan de forma despareja. Wi-Fi o una conexión cargada en cualquiera de los dos lados puede causarlo; un cable en lugar de Wi-Fi es lo primero a probar.
+"That side's internet is slow to reach even Valve's nearest server. A cable helps if it is on Wi-Fi; otherwise it is the internet provider, or a long way to the nearest server.","That side's internet is slow to reach even Valve's nearest server. A cable helps if it is on Wi-Fi; otherwise it is the internet provider, or a long way to the nearest server.","El internet de ese lado tarda en llegar incluso al servidor de Valve más cercano. Un cable ayuda si está por Wi-Fi; si no, es el proveedor de internet, o mucha distancia al servidor más cercano."
+"Opening the game's ports on the router, or a VPN, can let Steam connect you directly, which usually lowers the ping.","Opening the game's ports on the router, or a VPN, can let Steam connect you directly, which usually lowers the ping.","Abrir los puertos del juego en el router, o una VPN, puede permitir que Steam los conecte directo, lo que suele bajar el ping."
+Both internet lines look fine; the delay is the distance between you. A VPN rarely helps here.,Both internet lines look fine; the delay is the distance between you. A VPN rarely helps here.,Las dos líneas de internet se ven bien; la demora es la distancia entre ustedes. Una VPN rara vez ayuda acá.
+Steam's map of where you both are says the ping could be clearly lower. See the recommendation below.,Steam's map of where you both are says the ping could be clearly lower. See the recommendation below.,El mapa de Steam de dónde están dice que el ping podría ser claramente más bajo. Mira la recomendación de abajo.
+"How this is decided: a PC that can't hold 60 FPS comes first. Then the connection: long pauses between messages from one side point at that side; a high ping (over 100 ms) is blamed on whichever player's own line to Valve's nearest server is slow, on Steam's detour servers if it is using them, or else on distance. Limits: it cannot see a bad route between two good internet lines, and the other side's numbers need them to run this mod.","How this is decided: a PC that can't hold 60 FPS comes first. Then the connection: long pauses between messages from one side point at that side; a high ping (over 100 ms) is blamed on whichever player's own line to Valve's nearest server is slow, on Steam's detour servers if it is using them, or else on distance. Limits: it cannot see a bad route between two good internet lines, and the other side's numbers need them to run this mod.","Cómo se decide: primero, una PC que no aguanta 60 FPS. Después la conexión: pausas largas entre mensajes de un lado apuntan a ese lado; un ping alto (más de 100 ms) se atribuye a la línea del jugador que tarda en llegar al servidor de Valve más cercano, a los servidores de rodeo de Steam si se están usando, o si no a la distancia. Límites: no puede ver una mala ruta entre dos líneas de internet buenas, y los números del otro lado requieren que también use este mod."
+Your side: your PC can't keep up with 60 FPS.,Your side: your PC can't keep up with 60 FPS.,Tu lado: tu PC no aguanta 60 FPS.
+Your opponent's side: their PC can't keep up with 60 FPS.,Your opponent's side: their PC can't keep up with 60 FPS.,El lado de tu rival: su PC no aguanta 60 FPS.
+%s's side: their PC can't keep up with 60 FPS.,%s's side: their PC can't keep up with 60 FPS.,El lado de %s: su PC no aguanta 60 FPS.
+close,close,cerca
+medium distance,medium distance,distancia media
+far apart,far apart,lejos
+Network,Network,Red
+"Whether this player's PC reaches the internet over Wi-Fi or a cable, as Windows reports it for the adapter that carries the match. Wi-Fi is the most common cause of an unstable connection.","Whether this player's PC reaches the internet over Wi-Fi or a cable, as Windows reports it for the adapter that carries the match. Wi-Fi is the most common cause of an unstable connection.","Si la PC de este jugador se conecta a internet por Wi-Fi o por cable, según lo que informa Windows del adaptador que lleva la partida. El Wi-Fi es la causa más común de una conexión inestable."
+Steam's expected ping,Steam's expected ping,Ping esperado por Steam
+What Steam's map of both players' locations says the ping between them should be. Only available when the game connects them directly.,What Steam's map of both players' locations says the ping between them should be. Only available when the game connects them directly.,Lo que el mapa de Steam de las ubicaciones de ambos jugadores dice que debería ser el ping entre ellos. Solo disponible cuando el juego los conecta directo.
+Route excess,Route excess,Exceso de ruta
+"How much this player's internet provider adds on the way to the other player's region, beyond its own line to the nearest Valve server. A clearly higher number on one side is the sign that a VPN on that side should help.","How much this player's internet provider adds on the way to the other player's region, beyond its own line to the nearest Valve server. A clearly higher number on one side is the sign that a VPN on that side should help.","Cuánto suma el proveedor de internet de este jugador en el camino a la región del otro jugador, más allá de su propia línea al servidor de Valve más cercano. Un número claramente más alto de un lado indica que una VPN de ese lado debería ayudar."
+"How this works: when the game connects you directly, each mod sends the other a rough location from Steam (never shown or saved) and the code of its nearest Valve server. From those it works out what ping your two locations should allow, how fast each line reaches the nearest server, and how much each side's internet provider adds to reach the other side's region. If the real ping is much higher than that, the side whose provider adds more should turn on a VPN such as Cloudflare WARP, which carries that side's traffic into a faster network. Limits: it needs both players on this mod version and a direct connection - if a VPN makes Steam route the connection through its own servers, the check switches off. It is an estimate, not a guarantee.","How this works: when the game connects you directly, each mod sends the other a rough location from Steam (never shown or saved) and the code of its nearest Valve server. From those it works out what ping your two locations should allow, how fast each line reaches the nearest server, and how much each side's internet provider adds to reach the other side's region. If the real ping is much higher than that, the side whose provider adds more should turn on a VPN such as Cloudflare WARP, which carries that side's traffic into a faster network. Limits: it needs both players on this mod version and a direct connection - if a VPN makes Steam route the connection through its own servers, the check switches off. It is an estimate, not a guarantee.","Cómo funciona: cuando el juego los conecta directo, cada mod le envía al otro una ubicación aproximada de Steam (nunca se muestra ni se guarda) y el código de su servidor de Valve más cercano. Con eso calcula qué ping permiten sus dos ubicaciones, qué tan rápido llega cada línea al servidor más cercano, y cuánto suma el proveedor de cada lado para llegar a la región del otro. Si el ping real es mucho más alto, el lado cuyo proveedor suma más debería activar una VPN como Cloudflare WARP, que lleva el tráfico de ese lado por una red más rápida. Límites: necesita a los dos jugadores con esta versión del mod y una conexión directa; si una VPN hace que Steam pase la conexión por sus propios servidores, la revisión se desactiva. Es una estimación, no una garantía."
+wired,wired,por cable
+Your side: your connection drops out now and then.,Your side: your connection drops out now and then.,Tu lado: tu conexión se corta cada tanto.
+Your opponent's side: their connection drops out now and then.,Your opponent's side: their connection drops out now and then.,El lado de tu rival: su conexión se corta cada tanto.
+%s's side: their connection drops out now and then.,%s's side: their connection drops out now and then.,El lado de %s: su conexión se corta cada tanto.
+Your side: your internet line adds most of the delay.,Your side: your internet line adds most of the delay.,Tu lado: tu línea de internet suma la mayor parte de la demora.
+Your opponent's side: their internet line adds most of the delay.,Your opponent's side: their internet line adds most of the delay.,El lado de tu rival: su línea de internet suma la mayor parte de la demora.
+%s's side: their internet line adds most of the delay.,%s's side: their internet line adds most of the delay.,El lado de %s: su línea de internet suma la mayor parte de la demora.
+Recommendation: you should turn on your VPN (e.g. Cloudflare WARP) - your internet provider takes a long way to reach your opponent.,Recommendation: you should turn on your VPN (e.g. Cloudflare WARP) - your internet provider takes a long way to reach your opponent.,Recomendación: deberías activar tu VPN (por ej. Cloudflare WARP); tu proveedor de internet da un rodeo largo para llegar a tu rival.
+Recommendation: your opponent should turn on their VPN (e.g. Cloudflare WARP) - their internet provider takes a long way to reach you.,Recommendation: your opponent should turn on their VPN (e.g. Cloudflare WARP) - their internet provider takes a long way to reach you.,Recomendación: tu rival debería activar su VPN (por ej. Cloudflare WARP); su proveedor de internet da un rodeo largo para llegar a ti.
+Recommendation: %s should turn on their VPN (e.g. Cloudflare WARP) - their internet provider takes a long way to reach the other player.,Recommendation: %s should turn on their VPN (e.g. Cloudflare WARP) - their internet provider takes a long way to reach the other player.,Recomendación: %s debería activar su VPN (por ej. Cloudflare WARP); su proveedor de internet da un rodeo largo para llegar al otro jugador.
+"Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - start with you, and if it doesn't help, your opponent.","Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - start with you, and if it doesn't help, your opponent.","Recomendación: cualquiera de los dos podría probar una VPN (por ej. Cloudflare WARP); empieza tú, y si no ayuda, tu rival."
+"Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - start with your opponent, and if it doesn't help, you.","Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - start with your opponent, and if it doesn't help, you.","Recomendación: cualquiera de los dos podría probar una VPN (por ej. Cloudflare WARP); que empiece tu rival, y si no ayuda, tú."
+Recommendation: either player could try a VPN (e.g. Cloudflare WARP) - start with %s.,Recommendation: either player could try a VPN (e.g. Cloudflare WARP) - start with %s.,Recomendación: cualquiera de los jugadores podría probar una VPN (por ej. Cloudflare WARP); que empiece %s.
+Recommendation: your own line is slow even to Valve's nearest server - a cable or a better connection will help more than a VPN.,Recommendation: your own line is slow even to Valve's nearest server - a cable or a better connection will help more than a VPN.,Recomendación: tu propia línea es lenta incluso hasta el servidor de Valve más cercano; un cable o una mejor conexión ayudará más que una VPN.
+Recommendation: your opponent's line is slow even to Valve's nearest server - a cable or a better connection will help them more than a VPN.,Recommendation: your opponent's line is slow even to Valve's nearest server - a cable or a better connection will help them more than a VPN.,Recomendación: la línea de tu rival es lenta incluso hasta el servidor de Valve más cercano; un cable o una mejor conexión le ayudará más que una VPN.
+Recommendation: %s's line is slow even to Valve's nearest server - a cable or a better connection will help more than a VPN.,Recommendation: %s's line is slow even to Valve's nearest server - a cable or a better connection will help more than a VPN.,Recomendación: la línea de %s es lenta incluso hasta el servidor de Valve más cercano; un cable o una mejor conexión ayudará más que una VPN.
+measuring...,measuring...,midiendo...
+Collecting the first numbers; this takes a few seconds.,Collecting the first numbers; this takes a few seconds.,Juntando los primeros números; tarda unos segundos.
+no rollbacks yet,no rollbacks yet,sin rollbacks todavía
+No rollbacks have happened this match - that is good news: inputs are arriving in time. This fills in after the first rollback.,No rollbacks have happened this match - that is good news: inputs are arriving in time. This fills in after the first rollback.,"No hubo rollbacks en esta partida, y eso es una buena noticia: los inputs llegan a tiempo. Esto se completa después del primer rollback."
+The game measures the connection about once a second; the first numbers arrive shortly after the match starts.,The game measures the connection about once a second; the first numbers arrive shortly after the match starts.,El juego mide la conexión más o menos una vez por segundo; los primeros números llegan poco después de empezar la partida.
+Steam is still measuring the ping to its servers; it starts when you enter online mode and takes a few seconds.,Steam is still measuring the ping to its servers; it starts when you enter online mode and takes a few seconds.,Steam todavía está midiendo el ping a sus servidores; empieza al entrar al modo online y tarda unos segundos.
+n/a (relayed),n/a (relayed),n/d (por relay)
+"Steam routes this connection through its own servers, so the two locations are not exchanged and this cannot be worked out.","Steam routes this connection through its own servers, so the two locations are not exchanged and this cannot be worked out.","Steam pasa esta conexión por sus propios servidores, así que las dos ubicaciones no se intercambian y esto no se puede calcular."
+waiting for opponent,waiting for opponent,esperando al rival
+Needs the other player's rough location from Steam; it is exchanged while either of you has this window open and the connection is direct.,Needs the other player's rough location from Steam; it is exchanged while either of you has this window open and the connection is direct.,Necesita la ubicación aproximada del otro jugador según Steam; se intercambia mientras alguno de los dos tenga esta ventana abierta y la conexión sea directa.
+Needs the code of the other player's nearest Valve server; it is exchanged while either of you has this window open and the connection is direct.,Needs the code of the other player's nearest Valve server; it is exchanged while either of you has this window open and the connection is direct.,Necesita el código del servidor de Valve más cercano al otro jugador; se intercambia mientras alguno de los dos tenga esta ventana abierta y la conexión sea directa.
+Show PC & connection stats,Show PC & connection stats,Ver datos de PC y conexión
+"Opens the PC & connection stats window (also Ctrl+F2): how fast each PC runs the game, the ping, and who is causing any lag - for players and spectators. The other side's numbers need them to run this mod too.","Opens the PC & connection stats window (also Ctrl+F2): how fast each PC runs the game, the ping, and who is causing any lag - for players and spectators. The other side's numbers need them to run this mod too.","Abre la ventana de datos de PC y conexión (también Ctrl+F2): qué tan rápido corre el juego cada PC, el ping, y quién causa el lag, para jugadores y espectadores. Los números del otro lado requieren que también use este mod."
+PC & connection stats,PC & connection stats,datos de PC y conexión
+Shown here so you can place it. During online matches it shows this player's state.,Shown here so you can place it. During online matches it shows this player's state.,Se muestra acá para que puedas ubicarlo. En partidas online muestra el estado de este jugador.
+"This player does not run the mod, so their numbers are unknown.","This player does not run the mod, so their numbers are unknown.","Este jugador no usa el mod, así que sus números son desconocidos."
+This player runs an older mod version that does not share these numbers.,This player runs an older mod version that does not share these numbers.,Este jugador usa una versión vieja del mod que no comparte estos números.
+This player's mod is not sending its numbers.,This player's mod is not sending its numbers.,El mod de este jugador no está enviando sus números.
+No opponent found yet.,No opponent found yet.,Todavía no se encontró rival.
+Waiting for numbers...,Waiting for numbers...,Esperando números...
+"%.0f%% capacity, %.0f FPS","%.0f%% capacity, %.0f FPS","%.0f%% de capacidad, %.0f FPS"
+Struggling,Struggling,Sufriendo
+"This PC can't hold 60 FPS, so the match slows down for both players.","This PC can't hold 60 FPS, so the match slows down for both players.","Esta PC no aguanta 60 FPS, así que la partida se ralentiza para los dos jugadores."
+Borderline,Borderline,Al límite
+"Keeps up, with little room to spare.","Keeps up, with little room to spare.","Aguanta, con poco margen."
+Runs the game with room to spare.,Runs the game with room to spare.,Corre el juego con margen de sobra.
+Checking,Checking,Comprobando
+Give it a few seconds of play.,Give it a few seconds of play.,Dale unos segundos de juego.
+"Ping %u ms, jitter %u ms","Ping %u ms, jitter %u ms","Ping %u ms, jitter %u ms"
+", longest gap in their packets %u ms",", longest gap in their packets %u ms",", mayor hueco en sus paquetes %u ms"
+", nearest Valve server %u ms",", nearest Valve server %u ms",", servidor de Valve más cercano %u ms"
+Packets arrive steadily.,Packets arrive steadily.,Los paquetes llegan de forma estable.
+High ping to the nearest Valve server: this side's line adds delay.,High ping to the nearest Valve server: this side's line adds delay.,Ping alto al servidor de Valve más cercano: la línea de este lado agrega demora.
+Packets arrive with long gaps: this side causes stutter and rollbacks.,Packets arrive with long gaps: this side causes stutter and rollbacks.,Los paquetes llegan con huecos largos: este lado causa tirones y rollbacks.
+Needs the other player's numbers too.,Needs the other player's numbers too.,Hacen falta también los números del otro jugador.
+PC State,PC State,Estado de la PC
+Connection State,Connection State,Estado de la conexión
+(no update for a few seconds),(no update for a few seconds),(sin actualizar hace unos segundos)
+"Positions are locked (PC & connection stats window, Ctrl+F2).","Positions are locked (PC & connection stats window, Ctrl+F2).","Las posiciones están bloqueadas (ventana de estadísticas de PC y conexión, Ctrl+F2)."
+"Drag to move, drag the corner to resize all four. Ctrl+F2 opens the full stats.","Drag to move, drag the corner to resize all four. Ctrl+F2 opens the full stats.","Arrastra para mover, arrastra la esquina para cambiar el tamaño de los cuatro. Ctrl+F2 abre las estadísticas completas."
+Show connection icons on screen,Show connection icons on screen,Mostrar iconos de conexión en pantalla
+"During online matches, a small PC icon and a connection icon (Wi-Fi or cable) for each player stay on screen: green is fine, orange is borderline, red is the cause of lag, grey is unknown, a question mark is a player without the mod. Hover one for its state. While the mod menu (F1) is open they show anywhere: drag one to move it, drag its corner to resize all four.","During online matches, a small PC icon and a connection icon (Wi-Fi or cable) for each player stay on screen: green is fine, orange is borderline, red is the cause of lag, grey is unknown, a question mark is a player without the mod. Hover one for its state. While the mod menu (F1) is open they show anywhere: drag one to move it, drag its corner to resize all four.","En partidas online quedan en pantalla un pequeño icono de PC y uno de conexión (Wi-Fi o cable) por jugador: verde está bien, naranja está al límite, rojo es la causa del lag, gris es desconocido, un signo de pregunta es un jugador sin el mod. Pasa el mouse por encima de uno para ver su estado. Con el menú del mod (F1) abierto se muestran en cualquier lado: arrastra uno para moverlo, arrastra su esquina para cambiar el tamaño de los cuatro."
+Lock positions,Lock positions,Bloquear posiciones
+Reset size,Reset size,Restablecer tamaño
+Clear cache...,Clear cache...,Limpiar caché...
+"Free up space: delete old logs, crash reports, update backups and other leftovers from the game folder.","Free up space: delete old logs, crash reports, update backups and other leftovers from the game folder.","Libera espacio: borra logs viejos, reportes de crash, respaldos de actualizaciones y otros restos de la carpeta del juego."
+Uninstall...,Uninstall...,Desinstalar...
+Remove the mod from this game folder.,Remove the mod from this game folder.,Quita el mod de esta carpeta del juego.
+Clear cache,Clear cache,Limpiar caché
+"Deletes leftovers the mod and the game pile up in the game folder. Your settings, palettes, music, recordings, saves and replays are never touched. Deleted files do not go to the Recycle Bin.","Deletes leftovers the mod and the game pile up in the game folder. Your settings, palettes, music, recordings, saves and replays are never touched. Deleted files do not go to the Recycle Bin.","Borra los restos que el mod y el juego van acumulando en la carpeta del juego. Tu configuración, paletas, música, grabaciones, partidas guardadas y repeticiones nunca se tocan. Los archivos borrados no van a la Papelera de reciclaje."
+Looking through the game folder...,Looking through the game folder...,Revisando la carpeta del juego...
+Select all,Select all,Seleccionar todo
+nothing to clear,nothing to clear,nada para limpiar
+file,file,archivo
+files,files,archivos
+Done: deleted,Done: deleted,Listo: se borraron
+freed.,freed.,liberados.
+in use by the game right now were left; they can be cleared after a restart.,in use by the game right now were left; they can be cleared after a restart.,en uso por el juego en este momento quedaron; se pueden limpiar después de reiniciar.
+could not be deleted; see BBCF_IM\DEBUG.txt.,could not be deleted; see BBCF_IM\DEBUG.txt.,no se pudieron borrar; mira BBCF_IM\DEBUG.txt.
+Working...,Working...,Trabajando...
+Permanently delete,Permanently delete,Borrar permanentemente
+"Yes, delete","Yes, delete","Sí, borrar"
+No,No,No
+Delete selected,Delete selected,Borrar seleccionados
+Uninstall BBCF Improvement Mod,Uninstall BBCF Improvement Mod,Desinstalar BBCF Improvement Mod
+"Removes the mod from this game folder and restarts the game without it. The game itself, your save data and your replays are not touched.","Removes the mod from this game folder and restarts the game without it. The game itself, your save data and your replays are not touched.","Quita el mod de esta carpeta del juego y reinicia el juego sin él. El juego en sí, tus partidas guardadas y tus repeticiones no se tocan."
+"Keep my settings, palettes, music and recordings","Keep my settings, palettes, music and recordings","Conservar mi configuración, paletas, música y grabaciones"
+"They stay in the game folder (settings.ini, palettes.ini and the BBCF_IM folder), so installing the mod again later picks them up. Untick to remove everything the mod ever made, including custom songs it converted into data\Sound\BGM.","They stay in the game folder (settings.ini, palettes.ini and the BBCF_IM folder), so installing the mod again later picks them up. Untick to remove everything the mod ever made, including custom songs it converted into data\Sound\BGM.","Quedan en la carpeta del juego (settings.ini, palettes.ini y la carpeta BBCF_IM), así que si vuelves a instalar el mod más adelante los retoma. Desmárcalo para quitar todo lo que el mod creó, incluidas las canciones personalizadas que convirtió dentro de data\Sound\BGM."
+What gets removed:,What gets removed:,Qué se quita:
+"The mod itself (dinput8.dll), its updater, readme and old version backups.","The mod itself (dinput8.dll), its updater, readme and old version backups.","El mod en sí (dinput8.dll), su actualizador, el readme y los respaldos de versiones anteriores."
+4 GB mode's copy of the game (BBCF_IM_4GB.exe) and the Windows and NVIDIA settings it copied from BBCF.exe.,4 GB mode's copy of the game (BBCF_IM_4GB.exe) and the Windows and NVIDIA settings it copied from BBCF.exe.,La copia del juego del modo 4 GB (BBCF_IM_4GB.exe) y los ajustes de Windows y NVIDIA que copió de BBCF.exe.
+"Logs, crash reports and caches.","Logs, crash reports and caches.","Logs, reportes de crash y cachés."
+"Your settings, palettes, music, recordings, rank history and every other file in BBCF_IM.","Your settings, palettes, music, recordings, rank history and every other file in BBCF_IM.","Tu configuración, paletas, música, grabaciones, historial de rango y todos los demás archivos de BBCF_IM."
+"Windows may ask for administrator permission once, to remove the firewall rules 4 GB mode added.","Windows may ask for administrator permission once, to remove the firewall rules 4 GB mode added.","Puede que Windows pida permiso de administrador una vez, para quitar las reglas del firewall que agregó el modo 4 GB."
+Uninstall and restart the game,Uninstall and restart the game,Desinstalar y reiniciar el juego
+The uninstaller is missing from this build of the mod.,The uninstaller is missing from this build of the mod.,Falta el desinstalador en esta compilación del mod.
+Could not find the Windows temp folder.,Could not find the Windows temp folder.,No se encontró la carpeta temporal de Windows.
+Could not write the uninstaller to the temp folder.,Could not write the uninstaller to the temp folder.,No se pudo escribir el desinstalador en la carpeta temporal.
+Could not start the uninstaller (Windows error %lu).,Could not start the uninstaller (Windows error %lu).,No se pudo iniciar el desinstalador (error de Windows %lu).
+Old debug logs,Old debug logs,Logs de depuración viejos
+Diagnostic logs,Diagnostic logs,Logs de diagnóstico
+Crash reports,Crash reports,Reportes de crash
+Settings and palette backups,Settings and palette backups,Respaldos de configuración y paletas
+Old mod versions and update downloads,Old mod versions and update downloads,Versiones viejas del mod y descargas de actualizaciones
+Save backups from older mod versions,Save backups from older mod versions,Respaldos de partidas guardadas de versiones viejas del mod
+Broken leftover files,Broken leftover files,Archivos sobrantes rotos
+Caches,Caches,Cachés
+Developer test data,Developer test data,Datos de prueba de desarrollo
+Logs from previous sessions (BBCF_IM\DebugHistory). The log of the session you are playing now is kept.,Logs from previous sessions (BBCF_IM\DebugHistory). The log of the session you are playing now is kept.,Logs de sesiones anteriores (BBCF_IM\DebugHistory). El log de la sesión que estás jugando ahora se conserva.
+"Extra logs the mod writes when something goes wrong online or the game stutters (D-Code incidents, frame stalls, 4 GB mode). Only useful when sending a bug report.","Extra logs the mod writes when something goes wrong online or the game stutters (D-Code incidents, frame stalls, 4 GB mode). Only useful when sending a bug report.","Logs extra que el mod escribe cuando algo sale mal online o el juego se traba (incidentes de D-Code, congelamientos de frames, modo 4 GB). Solo sirven para enviar un reporte de bug."
+"Crash dumps from the mod (BBCF_IM\CrashReports) and from the game itself (bbcf_*_crash_*.mdmp, assert.txt in the game folder). Only useful when sending a bug report.","Crash dumps from the mod (BBCF_IM\CrashReports) and from the game itself (bbcf_*_crash_*.mdmp, assert.txt in the game folder). Only useful when sending a bug report.","Volcados de crash del mod (BBCF_IM\CrashReports) y del propio juego (bbcf_*_crash_*.mdmp, assert.txt en la carpeta del juego). Solo sirven para enviar un reporte de bug."
+The copies of settings.ini and palettes.ini the updater makes before each update (*.bak-before-*). Your current settings and palettes are not touched.,The copies of settings.ini and palettes.ini the updater makes before each update (*.bak-before-*). Your current settings and palettes are not touched.,Las copias de settings.ini y palettes.ini que hace el actualizador antes de cada actualización (*.bak-before-*). Tu configuración y paletas actuales no se tocan.
+"Every previous mod version the updater backed up, and the update zips it downloaded. Nothing uses them after the update.","Every previous mod version the updater backed up, and the update zips it downloaded. Nothing uses them after the update.","Cada versión anterior del mod que respaldó el actualizador, y los zips de actualización que descargó. Nada los usa después de actualizar."
+"Copies of your save data taken before older mod versions first ran. The copy for this version, and any restore you have scheduled, are kept; older ones can no longer be restored from the Online page.","Copies of your save data taken before older mod versions first ran. The copy for this version, and any restore you have scheduled, are kept; older ones can no longer be restored from the Online page.","Copias de tus partidas guardadas tomadas antes de que versiones viejas del mod se ejecutaran por primera vez. La copia de esta versión, y cualquier restauración que tengas programada, se conservan; las más viejas ya no se pueden restaurar desde la página Online."
+Half-written .tmp files left behind when the game closed in the middle of saving something.,Half-written .tmp files left behind when the game closed in the middle of saving something.,Archivos .tmp a medio escribir que quedaron cuando el juego se cerró en medio de un guardado.
+Files the mod rebuilds by itself. The next launch takes a second or two longer while they are rebuilt.,Files the mod rebuilds by itself. The next launch takes a second or two longer while they are rebuilt.,Archivos que el mod reconstruye solo. El próximo inicio tarda uno o dos segundos más mientras se reconstruyen.
+Test dumps and debug symbols from mod development. Players normally have none of these.,Test dumps and debug symbols from mod development. Players normally have none of these.,Volcados de prueba y símbolos de depuración del desarrollo del mod. Los jugadores normalmente no tienen ninguno.

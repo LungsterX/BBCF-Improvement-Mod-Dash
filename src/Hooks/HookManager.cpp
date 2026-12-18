@@ -415,6 +415,33 @@ bool HookManager::PlaceHook(void* toHook, void* ourFunc, int len)
 	return true;
 }
 
+int HookManager::OverWriteBytesAtRVA(const DWORD rva, const char* newBytes, const int byteLength)
+{
+	TCHAR szFileName[MAX_PATH + 1];
+	GetModuleFileName(NULL, szFileName, MAX_PATH + 1);
+
+	MODULEINFO modinfo = { 0 };
+	HMODULE hModule = GetModuleHandle(szFileName);
+	if (hModule == 0)
+		return 0;
+	GetModuleInformation(GetCurrentProcess(), hModule, &modinfo, sizeof(MODULEINFO));
+
+	DWORD addr = (DWORD)modinfo.lpBaseOfDll + rva;
+	DWORD len = (DWORD)byteLength;
+
+	DWORD curProtection;
+	if (!VirtualProtect((void*)addr, len, PAGE_EXECUTE_READWRITE, &curProtection))
+		return 0;
+
+	memcpy((void*)addr, newBytes, len);
+
+	DWORD temp;
+	if (!VirtualProtect((void*)addr, len, curProtection, &temp))
+		return 0;
+
+	return 1;
+}
+
 int HookManager::OverWriteBytes(void* startAddress, void* endAddress, const char* pattern,
 	const char* mask, const char* newBytes)
 {

@@ -28,11 +28,17 @@ namespace MainMenu
 			}
 
 			HitboxOverlay* overlay = ctx.container->GetWindow<HitboxOverlay>(WindowType_HitboxOverlay);
-			static bool isOpen = false;
+			// Read the window's actual open state each frame (rather than a local static
+			// defaulting to false) and only push a change back when the checkbox is
+			// actually clicked. Keeps this in sync with the ToggleHitboxOverlay hotkey (H)
+			// instead of force-closing the overlay on every draw of this page.
+			bool isOpen = overlay->IsOpen();
 
 			ImGui::HorizontalSpacing();
 			const bool toggled = ImGui::CheckboxWrapped(Messages.Enable_hitbox_overlay_section(), &isOpen);
-			ImGui::ShowHelpMarkerSameLine(Messages.Enable_hitbox_overlay_tooltip());
+			ImGui::ShowHelpMarkerSameLine(FormatText(
+				(Messages.Enable_hitbox_overlay_tooltip() + std::string(" Hotkey: %s.")).c_str(),
+				HotkeyManager::DisplayString(HotkeyManager::GetBinding(HotkeyManager::Hotkey_ToggleHitboxOverlay)).c_str()).c_str());
 			if (toggled)
 			{
 				if (isOpen)
@@ -127,11 +133,13 @@ namespace MainMenu
 				ImGui::ShowHelpMarkerSameLine(Messages.Reset_frame_counter_tooltip());
 			}
 
-			if (g_gameVals.isFrameFrozen)
+			// Always shown. Pressing the button while the game is running freezes it first, so
+			// stepping works from either state.
 			{
 				ImGui::HorizontalSpacing();
-				if (ImGui::Button(Messages.Step_frames()))
+				if (ImGui::Button(Messages.Step_frames()) && g_gameVals.pFrameCount)
 				{
+					g_gameVals.isFrameFrozen = true;
 					g_gameVals.framesToReach = *g_gameVals.pFrameCount + g_framesToStep;
 				}
 				ImGui::ShowHelpMarkerSameLine(Messages.Step_frames_tooltip());
@@ -145,6 +153,8 @@ namespace MainMenu
 			Hint(FormatText(L("Hotkeys: %s pauses, %s steps forward.").c_str(),
 				HotkeyManager::DisplayString(HotkeyManager::GetBinding(HotkeyManager::Hotkey_FreezeFrame)).c_str(),
 				HotkeyManager::DisplayString(HotkeyManager::GetBinding(HotkeyManager::Hotkey_StepFrames)).c_str()));
+			Hint(FormatText(L("Hotkey: %s resets the frame counter.").c_str(),
+				HotkeyManager::DisplayString(HotkeyManager::GetBinding(HotkeyManager::Hotkey_ResetFrameCounter)).c_str()));
 		}
 
 		void DrawFrameAdvantage(const PageContext& ctx)
@@ -221,6 +231,60 @@ namespace MainMenu
 			}
 			ImGui::ShowHelpMarkerSameLine(Messages.FrameHistory_count_empty_frames_help());
 
+			ImGui::HorizontalSpacing();
+			bool showFrameData = Settings::settingsIni.frameHistoryShowFrameData;
+			if (ImGui::CheckboxWrapped(L("Show Startup / Current / Total / Advantage and Extra Information").c_str(), &showFrameData))
+			{
+				Settings::settingsIni.frameHistoryShowFrameData = showFrameData;
+				Settings::changeSetting("FrameHistoryShowFrameData", showFrameData ? "1" : "0");
+			}
+			ImGui::ShowHelpMarkerSameLine(L("Draws a line of numbers above the P1 bar and below the P2 bar. Startup counts up from the first frame of an attack and stops at the first active frame. Current is the frame of the animation the player is in now (-- when it is over). Total is the whole string of attacks with no idle frame in between (5B into 5C, specials); it is never lower than Current and stays until a new string starts. Advantage is the frame advantage of the last exchange, seen from that player, followed by the name of the animation the player is in. Another row next to the bars shows flash, hitstop, blockstun / hitstun, gap, damage dealt and chip taken, in that order. Each number stays for 5 seconds after it last changed.").c_str());
+
+			ImGui::HorizontalSpacing();
+			bool clearSel = Settings::settingsIni.frameHistoryClearSelectionOnAdvance;
+			if (ImGui::CheckboxWrapped(L("Clear Frame Selection When The Bar Advances").c_str(), &clearSel))
+			{
+				Settings::settingsIni.frameHistoryClearSelectionOnAdvance = clearSel;
+				Settings::changeSetting("FrameHistoryClearSelectionOnAdvance", clearSel ? "1" : "0");
+			}
+			ImGui::ShowHelpMarkerSameLine(L("Click and drag over the squares to select a range of frames; the box shows how many are selected. Right-click the bar to clear it. When more frames are stored than fit in the window, hold Shift and turn the mouse wheel over the bar to look back at them. With this on, the selection is dropped, and the view snaps back to the newest frame, when a new frame is added (the bar only advances while something is happening, unless Count Empty Frames is on).").c_str());
+
+			ImGui::HorizontalSpacing();
+			bool animTicks = Settings::settingsIni.frameHistoryShowAnimStartTicks;
+			if (ImGui::CheckboxWrapped(L("Mark Where A New Animation Starts").c_str(), &animTicks))
+			{
+				Settings::settingsIni.frameHistoryShowAnimStartTicks = animTicks;
+				Settings::changeSetting("FrameHistoryShowAnimStartTicks", animTicks ? "1" : "0");
+			}
+			ImGui::ShowHelpMarkerSameLine(L("A short white line on the player's bar before the first square of each new animation (a new move, the start of hitstun, and so on).").c_str());
+
+			ImGui::HorizontalSpacing();
+			bool showMarkers = Settings::settingsIni.frameHistoryShowTriggerMarkers;
+			if (ImGui::CheckboxWrapped(L("Show Trigger Markers").c_str(), &showMarkers))
+			{
+				Settings::settingsIni.frameHistoryShowTriggerMarkers = showMarkers;
+				Settings::changeSetting("FrameHistoryShowTriggerMarkers", showMarkers ? "1" : "0");
+			}
+			ImGui::ShowHelpMarkerSameLine(L("Small triangles on the dummy's side of the bar: when a dummy-action window began, the first actionable frame, and when a trigger fired. Hover one to see which.").c_str());
+
+			ImGui::HorizontalSpacing();
+			bool hatches = Settings::settingsIni.frameHistoryColorblindHatches;
+			if (ImGui::CheckboxWrapped(L("Hatch Patterns On The Squares").c_str(), &hatches))
+			{
+				Settings::settingsIni.frameHistoryColorblindHatches = hatches;
+				Settings::changeSetting("FrameHistoryColorblindHatches", hatches ? "1" : "0");
+			}
+			ImGui::ShowHelpMarkerSameLine(L("Adds a pattern on top of each color so the states can be told apart without relying on color: vertical lines blockstun, a cross hitstun, diagonal lines active, horizontal lines recovery, dots special. Startup stays plain.").c_str());
+
+			ImGui::HorizontalSpacing();
+			bool showNumbers = Settings::settingsIni.frameHistoryShowNumbers;
+			if (ImGui::CheckboxWrapped(L("Show Numbers").c_str(), &showNumbers))
+			{
+				Settings::settingsIni.frameHistoryShowNumbers = showNumbers;
+				Settings::changeSetting("FrameHistoryShowNumbers", showNumbers ? "1" : "0");
+			}
+			ImGui::ShowHelpMarkerSameLine(L("Prints how long each run of one state is on its newest square. The text size follows Box width and Box height.").c_str());
+
 			ImGui::VerticalSpacing(6);
 			ImGui::HorizontalSpacing();
 			if (ImGui::TreeNode(L("Size and spacing").c_str()))
@@ -264,6 +328,14 @@ namespace MainMenu
 			HotkeyManager::WasPressedOrRepeated(HotkeyManager::Hotkey_StepFrames))
 		{
 			g_gameVals.framesToReach = *g_gameVals.pFrameCount + g_framesToStep;
+		}
+
+		// Same as the Reset button next to the frame number. Works with the menu closed, like
+		// the freeze and step keys above.
+		if (g_gameVals.pFrameCount && HotkeyManager::WasPressed(HotkeyManager::Hotkey_ResetFrameCounter))
+		{
+			*g_gameVals.pFrameCount = 0;
+			g_gameVals.framesToReach = 0;
 		}
 	}
 

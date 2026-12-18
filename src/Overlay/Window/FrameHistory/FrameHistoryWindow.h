@@ -5,6 +5,7 @@
 #include "Core/Settings.h"
 #include "Game/CharData.h"
 #include "FrameHistory.h"
+#include "FrameDataStats.h"
 
 #include <imgui.h>
 
@@ -19,6 +20,18 @@ public:
 	bool countEmptyFrames = false;
 	int maxHistoryFrames = HISTORY_DEPTH_DEFAULT;
 	FrameHistory history;
+
+	// Shift+mouse wheel over the bar: how many frames back from the newest the view starts (0 = newest).
+	int scrollBack = 0;
+	// Click and drag over the bar selects a range of frames. The ends are ids from
+	// FrameHistory::TotalPushed(), so the selection stays on the same frames while new ones arrive.
+	bool selecting = false;
+	bool hasSelection = false;
+	long long selAnchor = 0;
+	long long selEnd = 0;
+	unsigned long long lastPushed = 0;
+	void ResetView();
+	FrameDataStats stats; // flash / damage / chip / gap for the second text row
 
 	FrameHistoryWindow(const std::string& windowTitle, bool windowClosable,
 		ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoTitleBar)

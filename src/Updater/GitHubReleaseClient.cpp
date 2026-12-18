@@ -359,6 +359,13 @@ namespace Updater
 	// URL. Without the cache that is two requests per launch against a 60/hour budget.
 	bool GitHubReleaseClient::GetReleasesJson(std::string& outJson, std::string& error, bool forceRefresh) const
 	{
+		// The one place every release request goes through (startup check and the Releases window).
+		if (MOD_FORCE_DISABLE_UPDATE_CHECK)
+		{
+			error = "Updates are disabled in this build.";
+			return false;
+		}
+
 		const std::wstring url = GetGitHubReleasesApiUrl();
 
 		if (!forceRefresh)

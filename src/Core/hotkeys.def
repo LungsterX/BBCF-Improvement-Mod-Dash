@@ -22,6 +22,10 @@ HOTKEY(ToggleOnlineWindow, toggleOnlineButton, "ToggleOnlineButton", "F2",
 	"Open/close the online window",
 	"Shows or hides the online info window, which lists who is in the room with you and their connection details.")
 
+HOTKEY(ToggleOnlinePerformance, toggleOnlinePerformanceButton, "ToggleOnlinePerformanceButton", "Ctrl+F2",
+	"Show PC & connection stats",
+	"Opens the PC & connection stats window: how fast your PC and your opponent's run the game, the ping, and who is causing any lag. Press it again to close it.")
+
 HOTKEY(ToggleHud, toggleHUDbutton, "ToggleHUDButton", "F3",
 	"Hide/show the game HUD",
 	"Hides or restores the game's own health bars, timer and meter. Handy for clean screenshots and video recording.")
@@ -90,3 +94,19 @@ HOTKEY(TasRewind, tasRewindKeybind, "TasRewindKeybind", "J",
 HOTKEY(TasAdvance, tasAdvanceKeybind, "TasAdvanceKeybind", "L",
 	"TAS: step forward one frame",
 	"In TAS mode, plays the movie forward by exactly one frame.")
+
+HOTKEY(ToggleFrameHistory, toggleFrameHistoryKeybind, "ToggleFrameHistoryKeybind", "Z",
+	"Open/close Input History",
+	"Shows or hides the Input History overlay, which shows the last several frames of both characters' activity as a scrolling strip.")
+
+HOTKEY(ToggleComboData, toggleComboDataKeybind, "ToggleComboDataKeybind", "G",
+	"Open/close Combo Data",
+	"Shows or hides the Combo Data window, which tracks damage, hitstun, hitstop and proration for the combo currently in progress.")
+
+HOTKEY(ToggleHitboxOverlay, toggleHitboxOverlayKeybind, "ToggleHitboxOverlayKeybind", "H",
+	"Open/close Hitbox overlay",
+	"Shows or hides the hitbox/hurtbox overlay drawn over both characters.")
+
+HOTKEY(ResetFrameCounter, resetFrameCounterKeybind, "ResetFrameCounterKeybind", "B",
+	"Reset frame counter",
+	"Zeroes the frame counter and clears any pending frame-step target, the same as pressing the Reset button next to it in Freeze & Frame Step. The counter is shown there and on the Input History meter.")

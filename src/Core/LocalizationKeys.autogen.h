@@ -792,6 +792,9 @@ struct LocalizationKeysAccessor
         // room broken (host stuck)
         inline const char* room_broken_host_stuck() const { return Get("room broken (host stuck)"); }
 
+        // stuck room (says full, lobby has a free slot)
+        inline const char* stuck_room_says_full_lobby_has_a_free_slot() const { return Get("stuck room (says full, lobby has a free slot)"); }
+
         // Ranked ladder
         inline const char* Ranked_ladder() const { return Get("Ranked ladder"); }
 
@@ -2379,6 +2382,21 @@ struct LocalizationKeysAccessor
         // Base-state save failed.
         inline const char* Base_state_save_failed() const { return Get("Base-state save failed."); }
 
+        // The ranked search is waiting in a lobby right now. Try again in a few seconds, or remove the ranked entry.
+        inline const char* The_ranked_search_is_waiting_in_a_lobby_right_now_Try_again_in_a_few_seconds_or_remove_the_ranked_entry() const { return Get("The ranked search is waiting in a lobby right now. Try again in a few seconds, or remove the ranked entry."); }
+
+        // Waiting for the game's ranked search to leave its lobby...
+        inline const char* Waiting_for_the_game_s_ranked_search_to_leave_its_lobby() const { return Get("Waiting for the game's ranked search to leave its lobby..."); }
+
+        // Waiting for the ranked search
+        inline const char* Waiting_for_the_ranked_search() const { return Get("Waiting for the ranked search"); }
+
+        // BBCF cannot set up savestates while its ranked search is sitting in a matchmaking lobby. This is a limitation of the game, not the mod. The match is paused until then, and the base state saves by itself as soon as the search leaves the lobby, usually within seconds.
+        inline const char* BBCF_cannot_set_up_savestates_while_its_ranked_search_is_sitting_in_a_matchmaking_lobby_This_is_a_limitation_of_the_game_not_the_mod_The_match_is_paused_until_then_and_the_base_state_saves_by_itself_as_soon_as_the_search_leaves_the_lobby_usually_within_seconds() const { return Get("BBCF cannot set up savestates while its ranked search is sitting in a matchmaking lobby. This is a limitation of the game, not the mod. The match is paused until then, and the base state saves by itself as soon as the search leaves the lobby, usually within seconds."); }
+
+        // This is taking unusually long. BBCF's ranked search sometimes gets stuck in one lobby and stops finding opponents altogether. Removing the ranked entry and setting it again fixes both.
+        inline const char* This_is_taking_unusually_long_BBCF_s_ranked_search_sometimes_gets_stuck_in_one_lobby_and_stops_finding_opponents_altogether_Removing_the_ranked_entry_and_setting_it_again_fixes_both() const { return Get("This is taking unusually long. BBCF's ranked search sometimes gets stuck in one lobby and stops finding opponents altogether. Removing the ranked entry and setting it again fixes both."); }
+
         // No native base state is available.
         inline const char* No_native_base_state_is_available() const { return Get("No native base state is available."); }
 
@@ -2976,9 +2994,6 @@ struct LocalizationKeysAccessor
         // Undo everything
         inline const char* Undo_everything() const { return Get("Undo everything"); }
 
-        // Every song is back to normal.
-        inline const char* Every_song_is_back_to_normal() const { return Get("Every song is back to normal."); }
-
         // Puts every song back to the original and deletes the converted files.
         inline const char* Puts_every_song_back_to_the_original_and_deletes_the_converted_files() const { return Get("Puts every song back to the original and deletes the converted files."); }
 
@@ -2987,9 +3002,6 @@ struct LocalizationKeysAccessor
 
         // Converting...
         inline const char* Converting() const { return Get("Converting..."); }
-
-        // Still to do
-        inline const char* Still_to_do() const { return Get("Still to do"); }
 
         // Only replaced
         inline const char* Only_replaced() const { return Get("Only replaced"); }
@@ -4485,6 +4497,12 @@ struct LocalizationKeysAccessor
         // (unused)
         inline const char* unused() const { return Get("(unused)"); }
 
+        // %s draws no sprite with this file, but tints 3D effects and particles with %s from it (marked).
+        inline const char* s_draws_no_sprite_with_this_file_but_tints_3D_effects_and_particles_with_s_from_it_marked() const { return Get("%s draws no sprite with this file, but tints 3D effects and particles with %s from it (marked)."); }
+
+        // Tints 3D effects and particles, which are on no sprite
+        inline const char* Tints_3D_effects_and_particles_which_are_on_no_sprite() const { return Get("Tints 3D effects and particles, which are on no sprite"); }
+
         // All 256 colors of this file as a grid, next to the picture. Some colors are on no sprite and can only be reached from here.
         inline const char* All_256_colors_of_this_file_as_a_grid_next_to_the_picture_Some_colors_are_on_no_sprite_and_can_only_be_reached_from_here() const { return Get("All 256 colors of this file as a grid, next to the picture. Some colors are on no sprite and can only be reached from here."); }
 
@@ -4986,6 +5004,9 @@ struct LocalizationKeysAccessor
         // Added %d recording(s) from the library.
         inline const char* Added_d_recording_s_from_the_library() const { return Get("Added %d recording(s) from the library."); }
 
+        // Added %d playback files.
+        inline const char* Added_d_playback_files() const { return Get("Added %d playback files."); }
+
         // That action has no inputs to save.
         inline const char* That_action_has_no_inputs_to_save() const { return Get("That action has no inputs to save."); }
 
@@ -5028,8 +5049,1586 @@ struct LocalizationKeysAccessor
         // Your dummy is %s, so those moves may be missing or be %s's version.
         inline const char* Your_dummy_is_s_so_those_moves_may_be_missing_or_be_s_s_version() const { return Get("Your dummy is %s, so those moves may be missing or be %s's version."); }
 
-        // Frames to wait, once the trigger has fired and picked this action, before the dummy does the move. Comes on top of the trigger's own delay. For several moves on one trigger, add one action per move.
-        inline const char* Frames_to_wait_once_the_trigger_has_fired_and_picked_this_action_before_the_dummy_does_the_move_Comes_on_top_of_the_trigger_s_own_delay_For_several_moves_on_one_trigger_add_one_action_per_move() const { return Get("Frames to wait, once the trigger has fired and picked this action, before the dummy does the move. Comes on top of the trigger's own delay. For several moves on one trigger, add one action per move."); }
+        // Set delay...
+        inline const char* Set_delay() const { return Get("Set delay..."); }
+
+        // For these %d actions
+        inline const char* For_these_d_actions() const { return Get("For these %d actions"); }
+
+        // +%df
+        inline const char* df() const { return Get("+%df"); }
+
+        // The profile server has no profile for this account. Restored it from the local backup saved %s and uploaded it.
+        inline const char* The_profile_server_has_no_profile_for_this_account_Restored_it_from_the_local_backup_saved_s_and_uploaded_it() const { return Get("The profile server has no profile for this account. Restored it from the local backup saved %s and uploaded it."); }
+
+        // Couldn't load your network profile from the server. Retrying...
+        inline const char* Couldn_t_load_your_network_profile_from_the_server_Retrying() const { return Get("Couldn't load your network profile from the server. Retrying..."); }
+
+        // The profile server isn't returning your profile right now. Your profile is not lost and is backed up locally. Choose OK to try again.
+        inline const char* The_profile_server_isn_t_returning_your_profile_right_now_Your_profile_is_not_lost_and_is_backed_up_locally_Choose_OK_to_try_again() const { return Get("The profile server isn't returning your profile right now. Your profile is not lost and is backed up locally. Choose OK to try again."); }
+
+        // The profile server isn't returning your profile right now. Your profile is not lost. Choose OK to try again; only choose Create New if this account has never played online.
+        inline const char* The_profile_server_isn_t_returning_your_profile_right_now_Your_profile_is_not_lost_Choose_OK_to_try_again_only_choose_Create_New_if_this_account_has_never_played_online() const { return Get("The profile server isn't returning your profile right now. Your profile is not lost. Choose OK to try again; only choose Create New if this account has never played online."); }
+
+        // Your network profile loaded.
+        inline const char* Your_network_profile_loaded() const { return Get("Your network profile loaded."); }
+
+        // Blocked an upload of an empty network profile, so it can't overwrite your real profile on the server.
+        inline const char* Blocked_an_upload_of_an_empty_network_profile_so_it_can_t_overwrite_your_real_profile_on_the_server() const { return Get("Blocked an upload of an empty network profile, so it can't overwrite your real profile on the server."); }
+
+        // Network profile from before %s will be restored the next time you enter Network mode.
+        inline const char* Network_profile_from_before_s_will_be_restored_the_next_time_you_enter_Network_mode() const { return Get("Network profile from before %s will be restored the next time you enter Network mode."); }
+
+        // Local save data from before %s will be restored the next time you start the game.
+        inline const char* Local_save_data_from_before_s_will_be_restored_the_next_time_you_start_the_game() const { return Get("Local save data from before %s will be restored the next time you start the game."); }
+
+        // No copy has been taken yet. One is taken the next time the game starts.
+        inline const char* No_copy_has_been_taken_yet_One_is_taken_the_next_time_the_game_starts() const { return Get("No copy has been taken yet. One is taken the next time the game starts."); }
+
+        // Before %s, taken %04u-%02u-%02u %02u:%02u
+        inline const char* Before_s_taken_04u_02u_02u_02u_02u() const { return Get("Before %s, taken %04u-%02u-%02u %02u:%02u"); }
+
+        // Restore network profile
+        inline const char* Restore_network_profile() const { return Get("Restore network profile"); }
+
+        // Restore local save data
+        inline const char* Restore_local_save_data() const { return Get("Restore local save data"); }
+
+        // No network profile copy for this Steam account in this snapshot yet. It is taken the first time you enter Network mode with this version.
+        inline const char* No_network_profile_copy_for_this_Steam_account_in_this_snapshot_yet_It_is_taken_the_first_time_you_enter_Network_mode_with_this_version() const { return Get("No network profile copy for this Steam account in this snapshot yet. It is taken the first time you enter Network mode with this version."); }
+
+        // Couldn't schedule the restore. Check DEBUG.txt.
+        inline const char* Couldn_t_schedule_the_restore_Check_DEBUG_txt() const { return Get("Couldn't schedule the restore. Check DEBUG.txt."); }
+
+        // Couldn't restore your network profile: there is no snapshot for this Steam account.
+        inline const char* Couldn_t_restore_your_network_profile_there_is_no_snapshot_for_this_Steam_account() const { return Get("Couldn't restore your network profile: there is no snapshot for this Steam account."); }
+
+        // Couldn't restore your network profile: the current one could not be saved first.
+        inline const char* Couldn_t_restore_your_network_profile_the_current_one_could_not_be_saved_first() const { return Get("Couldn't restore your network profile: the current one could not be saved first."); }
+
+        // Your network profile was restored to the snapshot taken before %s and is being uploaded.
+        inline const char* Your_network_profile_was_restored_to_the_snapshot_taken_before_s_and_is_being_uploaded() const { return Get("Your network profile was restored to the snapshot taken before %s and is being uploaded."); }
+
+        // Restore from a pre-update copy (cannot be undone)
+        inline const char* Restore_from_a_pre_update_copy_cannot_be_undone() const { return Get("Restore from a pre-update copy (cannot be undone)"); }
+
+        // Only for when an update has broken your profile. The first time each mod version runs, it copies your local save data before the game starts, and your network profile the first time it downloads it. Restoring puts that copy back and throws away everything you earned since.
+        inline const char* Only_for_when_an_update_has_broken_your_profile_The_first_time_each_mod_version_runs_it_copies_your_local_save_data_before_the_game_starts_and_your_network_profile_the_first_time_it_downloads_it_Restoring_puts_that_copy_back_and_throws_away_everything_you_earned_since() const { return Get("Only for when an update has broken your profile. The first time each mod version runs, it copies your local save data before the game starts, and your network profile the first time it downloads it. Restoring puts that copy back and throws away everything you earned since."); }
+
+        // A restore cannot be undone.
+        inline const char* A_restore_cannot_be_undone() const { return Get("A restore cannot be undone."); }
+
+        // I understand a restore cannot be undone
+        inline const char* I_understand_a_restore_cannot_be_undone() const { return Get("I understand a restore cannot be undone"); }
+
+        // Replace your network profile with the copy taken before %s? It happens the next time you enter Network mode. Everything you earned since that copy is lost.
+        inline const char* Replace_your_network_profile_with_the_copy_taken_before_s_It_happens_the_next_time_you_enter_Network_mode_Everything_you_earned_since_that_copy_is_lost() const { return Get("Replace your network profile with the copy taken before %s? It happens the next time you enter Network mode. Everything you earned since that copy is lost."); }
+
+        // Replace your local save data with the copy taken before %s? It happens the next time you start the game. Everything you earned since that copy is lost.
+        inline const char* Replace_your_local_save_data_with_the_copy_taken_before_s_It_happens_the_next_time_you_start_the_game_Everything_you_earned_since_that_copy_is_lost() const { return Get("Replace your local save data with the copy taken before %s? It happens the next time you start the game. Everything you earned since that copy is lost."); }
+
+        // This cannot be undone.
+        inline const char* This_cannot_be_undone() const { return Get("This cannot be undone."); }
+
+        // Restore, I understand it cannot be undone
+        inline const char* Restore_I_understand_it_cannot_be_undone() const { return Get("Restore, I understand it cannot be undone"); }
+
+        // Move to Player 1
+        inline const char* Move_to_Player_1() const { return Get("Move to Player 1"); }
+
+        // Move to Player 2
+        inline const char* Move_to_Player_2() const { return Get("Move to Player 2"); }
+
+        // Game button
+        inline const char* Game_button() const { return Get("Game button"); }
+
+        // Bound to
+        inline const char* Bound_to() const { return Get("Bound to"); }
+
+        // + Bind
+        inline const char* Bind_2() const { return Get("+ Bind"); }
+
+        // Press a button on %s for %s... (the game ignores input while listening)
+        inline const char* Press_a_button_on_s_for_s_the_game_ignores_input_while_listening() const { return Get("Press a button on %s for %s... (the game ignores input while listening)"); }
+
+        // Reset buttons to default
+        inline const char* Reset_buttons_to_default() const { return Get("Reset buttons to default"); }
+
+        // The new controller system is off (NewControllerSystem in Settings), or controller hooks are disabled on this platform.
+        inline const char* The_new_controller_system_is_off_NewControllerSystem_in_Settings_or_controller_hooks_are_disabled_on_this_platform() const { return Get("The new controller system is off (NewControllerSystem in Settings), or controller hooks are disabled on this platform."); }
+
+        // Forgets every device you moved by hand: keyboards go back to Player 1, the first controller to Player 1, the second to Player 2.
+        inline const char* Forgets_every_device_you_moved_by_hand_keyboards_go_back_to_Player_1_the_first_controller_to_Player_1_the_second_to_Player_2() const { return Get("Forgets every device you moved by hand: keyboards go back to Player 1, the first controller to Player 1, the second to Player 2."); }
+
+        // Keyboard
+        inline const char* Keyboard() const { return Get("Keyboard"); }
+
+        // Xbox controller
+        inline const char* Xbox_controller() const { return Get("Xbox controller"); }
+
+        // Arcade stick
+        inline const char* Arcade_stick() const { return Get("Arcade stick"); }
+
+        // Test and buttons...
+        inline const char* Test_and_buttons() const { return Get("Test and buttons..."); }
+
+        // unplugged
+        inline const char* unplugged() const { return Get("unplugged"); }
+
+        // always this player
+        inline const char* always_this_player() const { return Get("always this player"); }
+
+        // Plug in a controller, or drag one here.
+        inline const char* Plug_in_a_controller_or_drag_one_here() const { return Get("Plug in a controller, or drag one here."); }
+
+        // What the game sees
+        inline const char* What_the_game_sees() const { return Get("What the game sees"); }
+
+        // Change this device's buttons
+        inline const char* Change_this_device_s_buttons() const { return Get("Change this device's buttons"); }
+
+        // Done
+        inline const char* Done() const { return Get("Done"); }
+
+        // Controller disconnected
+        inline const char* Controller_disconnected() const { return Get("Controller disconnected"); }
+
+        // %s was unplugged. Plug it back in and it returns to the same player.
+        inline const char* s_was_unplugged_Plug_it_back_in_and_it_returns_to_the_same_player() const { return Get("%s was unplugged. Plug it back in and it returns to the same player."); }
+
+        // Drag a keyboard or controller to the other player to switch sides. Controllers can be plugged in at any time: the first one joins Player 1, the second Player 2. Click one to test it.
+        inline const char* Drag_a_keyboard_or_controller_to_the_other_player_to_switch_sides_Controllers_can_be_plugged_in_at_any_time_the_first_one_joins_Player_1_the_second_Player_2_Click_one_to_test_it() const { return Get("Drag a keyboard or controller to the other player to switch sides. Controllers can be plugged in at any time: the first one joins Player 1, the second Player 2. Click one to test it."); }
+
+        // Reset sides
+        inline const char* Reset_sides() const { return Get("Reset sides"); }
+
+        // Plays for
+        inline const char* Plays_for() const { return Get("Plays for"); }
+
+        // hidden, unplugged
+        inline const char* hidden_unplugged() const { return Get("hidden, unplugged"); }
+
+        // hidden by you
+        inline const char* hidden_by_you() const { return Get("hidden by you"); }
+
+        // never used
+        inline const char* never_used() const { return Get("never used"); }
+
+        // Hide this device
+        inline const char* Hide_this_device() const { return Get("Hide this device"); }
+
+        // Hidden devices (%d)
+        inline const char* Hidden_devices_d() const { return Get("Hidden devices (%d)"); }
+
+        // A hidden device is being pressed. Open the list to see which one.
+        inline const char* A_hidden_device_is_being_pressed_Open_the_list_to_see_which_one() const { return Get("A hidden device is being pressed. Open the list to see which one."); }
+
+        // Show
+        inline const char* Show() const { return Get("Show"); }
+
+        // Automatically detect controllers
+        inline const char* Automatically_detect_controllers() const { return Get("Automatically detect controllers"); }
+
+        // Notices controllers being plugged in and out while the game runs. Turn off only if your PC stutters when devices change; then use Refresh after plugging something in.
+        inline const char* Notices_controllers_being_plugged_in_and_out_while_the_game_runs_Turn_off_only_if_your_PC_stutters_when_devices_change_then_use_Refresh_after_plugging_something_in() const { return Get("Notices controllers being plugged in and out while the game runs. Turn off only if your PC stutters when devices change; then use Refresh after plugging something in."); }
+
+        // Rename...
+        inline const char* Rename_2() const { return Get("Rename..."); }
+
+        // This device uses the buttons set below instead of the game's Button Settings.
+        inline const char* This_device_uses_the_buttons_set_below_instead_of_the_game_s_Button_Settings() const { return Get("This device uses the buttons set below instead of the game's Button Settings."); }
+
+        // Use the game's Button Settings again
+        inline const char* Use_the_game_s_Button_Settings_again() const { return Get("Use the game's Button Settings again"); }
+
+        // Set this device's buttons in the game's own Button Settings (Options, character select, or the pause menu). They are remembered for this device, on either player.
+        inline const char* Set_this_device_s_buttons_in_the_game_s_own_Button_Settings_Options_character_select_or_the_pause_menu_They_are_remembered_for_this_device_on_either_player() const { return Get("Set this device's buttons in the game's own Button Settings (Options, character select, or the pause menu). They are remembered for this device, on either player."); }
+
+        // Change this device's buttons in the mod instead
+        inline const char* Change_this_device_s_buttons_in_the_mod_instead() const { return Get("Change this device's buttons in the mod instead"); }
+
+        // Drag onto Player 1 or Player 2 to use it there.
+        inline const char* Drag_onto_Player_1_or_Player_2_to_use_it_there() const { return Get("Drag onto Player 1 or Player 2 to use it there."); }
+
+        // Controller
+        inline const char* Controller() const { return Get("Controller"); }
+
+        // PlayStation controller
+        inline const char* PlayStation_controller() const { return Get("PlayStation controller"); }
+
+        // Switch controller
+        inline const char* Switch_controller() const { return Get("Switch controller"); }
+
+        // Arcade stick (Xbox)
+        inline const char* Arcade_stick_Xbox() const { return Get("Arcade stick (Xbox)"); }
+
+        // Arcade stick (PlayStation)
+        inline const char* Arcade_stick_PlayStation() const { return Get("Arcade stick (PlayStation)"); }
+
+        // Arcade stick (Switch)
+        inline const char* Arcade_stick_Switch() const { return Get("Arcade stick (Switch)"); }
+
+        // Drop here to hide it
+        inline const char* Drop_here_to_hide_it() const { return Get("Drop here to hide it"); }
+
+        // Log what's happening now
+        inline const char* Log_what_s_happening_now() const { return Get("Log what's happening now"); }
+
+        // Found a controller problem? Press this right when it happens: everything about your controllers and your last button presses goes into DEBUG.txt in the BBCF_IM folder for the bug report.
+        inline const char* Found_a_controller_problem_Press_this_right_when_it_happens_everything_about_your_controllers_and_your_last_button_presses_goes_into_DEBUG_txt_in_the_BBCF_IM_folder_for_the_bug_report() const { return Get("Found a controller problem? Press this right when it happens: everything about your controllers and your last button presses goes into DEBUG.txt in the BBCF_IM folder for the bug report."); }
+
+        // Written to DEBUG.txt as report #%d
+        inline const char* Written_to_DEBUG_txt_as_report_d() const { return Get("Written to DEBUG.txt as report #%d"); }
+
+        // Debug logs are off. Turn on Generate debug logs in Settings first.
+        inline const char* Debug_logs_are_off_Turn_on_Generate_debug_logs_in_Settings_first() const { return Get("Debug logs are off. Turn on Generate debug logs in Settings first."); }
+
+        // Improvement Mod music replacement file
+        inline const char* Improvement_Mod_music_replacement_file() const { return Get("Improvement Mod music replacement file"); }
+
+        // Add songs
+        inline const char* Add_songs() const { return Get("Add songs"); }
+
+        // Import a music replacement file
+        inline const char* Import_a_music_replacement_file() const { return Get("Import a music replacement file"); }
+
+        // Load a music replacement file someone made, or one you exported before.
+        inline const char* Load_a_music_replacement_file_someone_made_or_one_you_exported_before() const { return Get("Load a music replacement file someone made, or one you exported before."); }
+
+        // Export your music replacements
+        inline const char* Export_your_music_replacements() const { return Get("Export your music replacements"); }
+
+        // file not found
+        inline const char* file_not_found_2() const { return Get("file not found"); }
+
+        // Replaces:
+        inline const char* Replaces() const { return Get("Replaces:"); }
+
+        // was removed.
+        inline const char* was_removed() const { return Get("was removed."); }
+
+        // Takes the song out of the list and puts back the original of every track it replaced. The file itself is not deleted.
+        inline const char* Takes_the_song_out_of_the_list_and_puts_back_the_original_of_every_track_it_replaced_The_file_itself_is_not_deleted() const { return Get("Takes the song out of the list and puts back the original of every track it replaced. The file itself is not deleted."); }
+
+        // Import music replacements
+        inline const char* Import_music_replacements() const { return Get("Import music replacements"); }
+
+        // Keep the songs you have now and add these on top? The tracks this file sets are changed either way.
+        inline const char* Keep_the_songs_you_have_now_and_add_these_on_top_The_tracks_this_file_sets_are_changed_either_way() const { return Get("Keep the songs you have now and add these on top? The tracks this file sets are changed either way."); }
+
+        // Add on top
+        inline const char* Add_on_top() const { return Get("Add on top"); }
+
+        // Your other replacements stay as they are.
+        inline const char* Your_other_replacements_stay_as_they_are() const { return Get("Your other replacements stay as they are."); }
+
+        // Replace everything
+        inline const char* Replace_everything() const { return Get("Replace everything"); }
+
+        // Every song goes back to the original first, and your song list is cleared, so you get exactly what is in the file. Export first if you want to keep your current setup.
+        inline const char* Every_song_goes_back_to_the_original_first_and_your_song_list_is_cleared_so_you_get_exactly_what_is_in_the_file_Export_first_if_you_want_to_keep_your_current_setup() const { return Get("Every song goes back to the original first, and your song list is cleared, so you get exactly what is in the file. Export first if you want to keep your current setup."); }
+
+        // Improvement Mod Jukebox playlist
+        inline const char* Improvement_Mod_Jukebox_playlist() const { return Get("Improvement Mod Jukebox playlist"); }
+
+        // A playlist file holds all of your music: the ticked tracks, the settings above, your custom songs and your music replacements, the song files included. Save one per mood and swap between them any time, or share it as a music pack.
+        inline const char* A_playlist_file_holds_all_of_your_music_the_ticked_tracks_the_settings_above_your_custom_songs_and_your_music_replacements_the_song_files_included_Save_one_per_mood_and_swap_between_them_any_time_or_share_it_as_a_music_pack() const { return Get("A playlist file holds all of your music: the ticked tracks, the settings above, your custom songs and your music replacements, the song files included. Save one per mood and swap between them any time, or share it as a music pack."); }
+
+        // Save playlist...
+        inline const char* Save_playlist() const { return Get("Save playlist..."); }
+
+        // Save this Jukebox playlist
+        inline const char* Save_this_Jukebox_playlist() const { return Get("Save this Jukebox playlist"); }
+
+        // Load playlist...
+        inline const char* Load_playlist() const { return Get("Load playlist..."); }
+
+        // Load a Jukebox playlist
+        inline const char* Load_a_Jukebox_playlist() const { return Get("Load a Jukebox playlist"); }
+
+        // Recent
+        inline const char* Recent() const { return Get("Recent"); }
+
+        // This file was moved or deleted. Click to take it off the list.
+        inline const char* This_file_was_moved_or_deleted_Click_to_take_it_off_the_list() const { return Get("This file was moved or deleted. Click to take it off the list."); }
+
+        // Working on the playlist, please wait...
+        inline const char* Working_on_the_playlist_please_wait() const { return Get("Working on the playlist, please wait..."); }
+
+        // Import music file...
+        inline const char* Import_music_file() const { return Get("Import music file..."); }
+
+        // Export music file...
+        inline const char* Export_music_file() const { return Get("Export music file..."); }
+
+        // Saves everything here into one file - every song, what it replaces, its volume and whether it is on - so it works on any PC.
+        inline const char* Saves_everything_here_into_one_file_every_song_what_it_replaces_its_volume_and_whether_it_is_on_so_it_works_on_any_PC() const { return Get("Saves everything here into one file - every song, what it replaces, its volume and whether it is on - so it works on any PC."); }
+
+        // Put every track back to normal
+        inline const char* Put_every_track_back_to_normal() const { return Get("Put every track back to normal"); }
+
+        // Switched off: the original plays.
+        inline const char* Switched_off_the_original_plays() const { return Get("Switched off: the original plays."); }
+
+        // Restart the game to hear this one.
+        inline const char* Restart_the_game_to_hear_this_one() const { return Get("Restart the game to hear this one."); }
+
+        // Put the original back
+        inline const char* Put_the_original_back() const { return Get("Put the original back"); }
+
+        // Options
+        inline const char* Options() const { return Get("Options"); }
+
+        // Rotation mode, what plays when a match starts and on a rematch, repeat, and resetting everything.
+        inline const char* Rotation_mode_what_plays_when_a_match_starts_and_on_a_rematch_repeat_and_resetting_everything() const { return Get("Rotation mode, what plays when a match starts and on a rematch, repeat, and resetting everything."); }
+
+        // Playlist
+        inline const char* Playlist() const { return Get("Playlist"); }
+
+        // Ticked tracks out of all tracks. Only ticked tracks play in rotation.
+        inline const char* Ticked_tracks_out_of_all_tracks_Only_ticked_tracks_play_in_rotation() const { return Get("Ticked tracks out of all tracks. Only ticked tracks play in rotation."); }
+
+        // Shortcuts
+        inline const char* Shortcuts() const { return Get("Shortcuts"); }
+
+        // next track
+        inline const char* next_track() const { return Get("next track"); }
+
+        // this window
+        inline const char* this_window() const { return Get("this window"); }
+
+        // Copies songs into the Jukebox's custom folder and converts them. Accepts every format the mod can read, not just MP3.
+        inline const char* Copies_songs_into_the_Jukebox_s_custom_folder_and_converts_them_Accepts_every_format_the_mod_can_read_not_just_MP3() const { return Get("Copies songs into the Jukebox's custom folder and converts them. Accepts every format the mod can read, not just MP3."); }
+
+        // Nothing playing - the Jukebox plays during matches.
+        inline const char* Nothing_playing_the_Jukebox_plays_during_matches() const { return Get("Nothing playing - the Jukebox plays during matches."); }
+
+        // Unknown track
+        inline const char* Unknown_track() const { return Get("Unknown track"); }
+
+        // Double-click to play it now.
+        inline const char* Double_click_to_play_it_now() const { return Get("Double-click to play it now."); }
+
+        // Double-click it during a match to play it.
+        inline const char* Double_click_it_during_a_match_to_play_it() const { return Get("Double-click it during a match to play it."); }
+
+        // A song can't replace itself.
+        inline const char* A_song_can_t_replace_itself() const { return Get("A song can't replace itself."); }
+
+        // Add from the game's soundtrack
+        inline const char* Add_from_the_game_s_soundtrack() const { return Get("Add from the game's soundtrack"); }
+
+        // Add music
+        inline const char* Add_music_2() const { return Get("Add music"); }
+
+        // Bring in songs, then choose which of the game's tracks each one replaces. One song can replace as many tracks as you like.
+        inline const char* Bring_in_songs_then_choose_which_of_the_game_s_tracks_each_one_replaces_One_song_can_replace_as_many_tracks_as_you_like() const { return Get("Bring in songs, then choose which of the game's tracks each one replaces. One song can replace as many tracks as you like."); }
+
+        // Build its replacements again from the same song.
+        inline const char* Build_its_replacements_again_from_the_same_song() const { return Get("Build its replacements again from the same song."); }
+
+        // Choose a track to add. You choose what it replaces next.
+        inline const char* Choose_a_track_to_add_You_choose_what_it_replaces_next() const { return Get("Choose a track to add. You choose what it replaces next."); }
+
+        // Choose the file to use instead of
+        inline const char* Choose_the_file_to_use_instead_of() const { return Get("Choose the file to use instead of"); }
+
+        // Choose tracks
+        inline const char* Choose_tracks() const { return Get("Choose tracks"); }
+
+        // Choose tracks...
+        inline const char* Choose_tracks_2() const { return Get("Choose tracks..."); }
+
+        // Choose what this song replaces on the right.
+        inline const char* Choose_what_this_song_replaces_on_the_right() const { return Get("Choose what this song replaces on the right."); }
+
+        // Click to choose the tracks.
+        inline const char* Click_to_choose_the_tracks() const { return Get("Click to choose the tracks."); }
+
+        // Click what a song replaces to choose its tracks. Untick a song to hear the originals again without losing it. Open a song with its arrow to set each track on its own, and right-click for previews and more.
+        inline const char* Click_what_a_song_replaces_to_choose_its_tracks_Untick_a_song_to_hear_the_originals_again_without_losing_it_Open_a_song_with_its_arrow_to_set_each_track_on_its_own_and_right_click_for_previews_and_more() const { return Get("Click what a song replaces to choose its tracks. Untick a song to hear the originals again without losing it. Open a song with its arrow to set each track on its own, and right-click for previews and more."); }
+
+        // Double-click to choose what it replaces. Right-click for more.
+        inline const char* Double_click_to_choose_what_it_replaces_Right_click_for_more() const { return Get("Double-click to choose what it replaces. Right-click for more."); }
+
+        // From files...
+        inline const char* From_files() const { return Get("From files..."); }
+
+        // From the game's soundtrack...
+        inline const char* From_the_game_s_soundtrack() const { return Get("From the game's soundtrack..."); }
+
+        // Its tracks are at different volumes. Applying here sets them all to the same one.
+        inline const char* Its_tracks_are_at_different_volumes_Applying_here_sets_them_all_to_the_same_one() const { return Get("Its tracks are at different volumes. Applying here sets them all to the same one."); }
+
+        // Music replacement files, and undoing everything.
+        inline const char* Music_replacement_files_and_undoing_everything() const { return Get("Music replacement files, and undoing everything."); }
+
+        // No music yet. Use Add music to bring in songs, then choose which of the game's tracks each one replaces.
+        inline const char* No_music_yet_Use_Add_music_to_bring_in_songs_then_choose_which_of_the_game_s_tracks_each_one_replaces() const { return Get("No music yet. Use Add music to bring in songs, then choose which of the game's tracks each one replaces."); }
+
+        // Now plays:
+        inline const char* Now_plays_2() const { return Get("Now plays:"); }
+
+        // One of the game's own tracks.
+        inline const char* One_of_the_game_s_own_tracks() const { return Get("One of the game's own tracks."); }
+
+        // Pick as many songs as you like at once.
+        inline const char* Pick_as_many_songs_as_you_like_at_once() const { return Get("Pick as many songs as you like at once."); }
+
+        // Play this song
+        inline const char* Play_this_song() const { return Get("Play this song"); }
+
+        // Put it on a track first to hear it.
+        inline const char* Put_it_on_a_track_first_to_hear_it() const { return Get("Put it on a track first to hear it."); }
+
+        // Put this song on every track in this group, or take it off them all
+        inline const char* Put_this_song_on_every_track_in_this_group_or_take_it_off_them_all() const { return Get("Put this song on every track in this group, or take it off them all"); }
+
+        // Remove from the list
+        inline const char* Remove_from_the_list() const { return Get("Remove from the list"); }
+
+        // Show each track on its own, with its own switch and volume.
+        inline const char* Show_each_track_on_its_own_with_its_own_switch_and_volume() const { return Get("Show each track on its own, with its own switch and volume."); }
+
+        // Swap this song for another file, keeping the tracks it replaces, their volume and their switches. Handy when the file was moved.
+        inline const char* Swap_this_song_for_another_file_keeping_the_tracks_it_replaces_their_volume_and_their_switches_Handy_when_the_file_was_moved() const { return Get("Swap this song for another file, keeping the tracks it replaces, their volume and their switches. Handy when the file was moved."); }
+
+        // This song's file is gone, so it can't be put on new tracks. Right-click it and use a different file.
+        inline const char* This_song_s_file_is_gone_so_it_can_t_be_put_on_new_tracks_Right_click_it_and_use_a_different_file() const { return Get("This song's file is gone, so it can't be put on new tracks. Right-click it and use a different file."); }
+
+        // Ticking it hands it to this song.
+        inline const char* Ticking_it_hands_it_to_this_song() const { return Get("Ticking it hands it to this song."); }
+
+        // Tracks that play
+        inline const char* Tracks_that_play() const { return Get("Tracks that play"); }
+
+        // Untick to hear the original of this track again.
+        inline const char* Untick_to_hear_the_original_of_this_track_again() const { return Get("Untick to hear the original of this track again."); }
+
+        // Untick to hear the originals again. The song stays set, ready to tick back on.
+        inline const char* Untick_to_hear_the_originals_again_The_song_stays_set_ready_to_tick_back_on() const { return Get("Untick to hear the originals again. The song stays set, ready to tick back on."); }
+
+        // Use a different file...
+        inline const char* Use_a_different_file() const { return Get("Use a different file..."); }
+
+        // Use one of the game's own tracks in place of others.
+        inline const char* Use_one_of_the_game_s_own_tracks_in_place_of_others() const { return Get("Use one of the game's own tracks in place of others."); }
+
+        // in your list
+        inline const char* in_your_list() const { return Get("in your list"); }
+
+        // instead:
+        inline const char* instead() const { return Get("instead:"); }
+
+        // nothing yet
+        inline const char* nothing_yet() const { return Get("nothing yet"); }
+
+        // now plays in place of
+        inline const char* now_plays_in_place_of() const { return Get("now plays in place of"); }
+
+        // now:
+        inline const char* now() const { return Get("now:"); }
+
+        // track(s) ticked
+        inline const char* track_s_ticked() const { return Get("track(s) ticked"); }
+
+        // Saving the playlist's songs
+        inline const char* Saving_the_playlist_s_songs() const { return Get("Saving the playlist's songs"); }
+
+        // Unpacking the playlist's songs
+        inline const char* Unpacking_the_playlist_s_songs() const { return Get("Unpacking the playlist's songs"); }
+
+        // Converting custom songs
+        inline const char* Converting_custom_songs() const { return Get("Converting custom songs"); }
+
+        // Converting music replacements
+        inline const char* Converting_music_replacements() const { return Get("Converting music replacements"); }
+
+        // Saving the music file's songs
+        inline const char* Saving_the_music_file_s_songs() const { return Get("Saving the music file's songs"); }
+
+        // Unpacking the music file's songs
+        inline const char* Unpacking_the_music_file_s_songs() const { return Get("Unpacking the music file's songs"); }
+
+        // There was not enough free memory to convert this song right now
+        inline const char* There_was_not_enough_free_memory_to_convert_this_song_right_now() const { return Get("There was not enough free memory to convert this song right now"); }
+
+        // Converts again every replacement marked as needing a rebuild or as failed, from the song it was set to.
+        inline const char* Converts_again_every_replacement_marked_as_needing_a_rebuild_or_as_failed_from_the_song_it_was_set_to() const { return Get("Converts again every replacement marked as needing a rebuild or as failed, from the song it was set to."); }
+
+        // Every music replacement. The ones you have now are removed and their converted files deleted.
+        inline const char* Every_music_replacement_The_ones_you_have_now_are_removed_and_their_converted_files_deleted() const { return Get("Every music replacement. The ones you have now are removed and their converted files deleted."); }
+
+        // Every track is back to normal.
+        inline const char* Every_track_is_back_to_normal() const { return Get("Every track is back to normal."); }
+
+        // Its custom songs are added to your custom songs folder. The ones you have are kept.
+        inline const char* Its_custom_songs_are_added_to_your_custom_songs_folder_The_ones_you_have_are_kept() const { return Get("Its custom songs are added to your custom songs folder. The ones you have are kept."); }
+
+        // Load this playlist?
+        inline const char* Load_this_playlist() const { return Get("Load this playlist?"); }
+
+        // Next song
+        inline const char* Next_song() const { return Get("Next song"); }
+
+        // Nothing ticked: this song leaves the list when you close this.
+        inline const char* Nothing_ticked_this_song_leaves_the_list_when_you_close_this() const { return Get("Nothing ticked: this song leaves the list when you close this."); }
+
+        // Puts every track back to the original, deletes the converted files and empties the list.
+        inline const char* Puts_every_track_back_to_the_original_deletes_the_converted_files_and_empties_the_list() const { return Get("Puts every track back to the original, deletes the converted files and empties the list."); }
+
+        // Rebuild the tracks that need it
+        inline const char* Rebuild_the_tracks_that_need_it() const { return Get("Rebuild the tracks that need it"); }
+
+        // Replaces your whole music setup - Jukebox and music replacements - with the one in the file. You are asked first.
+        inline const char* Replaces_your_whole_music_setup_Jukebox_and_music_replacements_with_the_one_in_the_file_You_are_asked_first() const { return Get("Replaces your whole music setup - Jukebox and music replacements - with the one in the file. You are asked first."); }
+
+        // Save mine first...
+        inline const char* Save_mine_first() const { return Get("Save mine first..."); }
+
+        // Saves your current setup as a playlist, then asks you again.
+        inline const char* Saves_your_current_setup_as_a_playlist_then_asks_you_again() const { return Get("Saves your current setup as a playlist, then asks you again."); }
+
+        // Saves your whole music setup into one file: ticked tracks, every option, custom songs and music replacements, song files included.
+        inline const char* Saves_your_whole_music_setup_into_one_file_ticked_tracks_every_option_custom_songs_and_music_replacements_song_files_included() const { return Get("Saves your whole music setup into one file: ticked tracks, every option, custom songs and music replacements, song files included."); }
+
+        // Song
+        inline const char* Song() const { return Get("Song"); }
+
+        // The original plays until this is fixed. Right-click and choose Rebuild.
+        inline const char* The_original_plays_until_this_is_fixed_Right_click_and_choose_Rebuild() const { return Get("The original plays until this is fixed. Right-click and choose Rebuild."); }
+
+        // This can't be undone. If you might want your current setup back, save it as a playlist first.
+        inline const char* This_can_t_be_undone_If_you_might_want_your_current_setup_back_save_it_as_a_playlist_first() const { return Get("This can't be undone. If you might want your current setup back, save it as a playlist first."); }
+
+        // This replaces your WHOLE music setup with the one in the file:
+        inline const char* This_replaces_your_WHOLE_music_setup_with_the_one_in_the_file() const { return Get("This replaces your WHOLE music setup with the one in the file:"); }
+
+        // Those tracks play the original music until they are fixed. Right-click the song and choose Rebuild, or use ... > Rebuild the tracks that need it.
+        inline const char* Those_tracks_play_the_original_music_until_they_are_fixed_Right_click_the_song_and_choose_Rebuild_or_use_Rebuild_the_tracks_that_need_it() const { return Get("Those tracks play the original music until they are fixed. Right-click the song and choose Rebuild, or use ... > Rebuild the tracks that need it."); }
+
+        // Which Jukebox tracks are ticked, and every Jukebox option.
+        inline const char* Which_Jukebox_tracks_are_ticked_and_every_Jukebox_option() const { return Get("Which Jukebox tracks are ticked, and every Jukebox option."); }
+
+        // You have
+        inline const char* You_have() const { return Get("You have"); }
+
+        // failed
+        inline const char* failed() const { return Get("failed"); }
+
+        // needs rebuilding
+        inline const char* needs_rebuilding() const { return Get("needs rebuilding"); }
+
+        // replaced track(s) now.
+        inline const char* replaced_track_s_now() const { return Get("replaced track(s) now."); }
+
+        // track(s)...
+        inline const char* track_s() const { return Get("track(s)..."); }
+
+        // Failed:
+        inline const char* Failed_2() const { return Get("Failed:"); }
+
+        // Needs rebuilding:
+        inline const char* Needs_rebuilding_2() const { return Get("Needs rebuilding:"); }
+
+        // The mod is off for this version of the game
+        inline const char* The_mod_is_off_for_this_version_of_the_game() const { return Get("The mod is off for this version of the game"); }
+
+        // BlazBlue Centralfiction has been updated, and this version of the BBCF Improvement Mod (%s) does not support the new game version yet. The mod has turned itself off, so the game runs without it. Nothing in the game has been changed.
+        inline const char* BlazBlue_Centralfiction_has_been_updated_and_this_version_of_the_BBCF_Improvement_Mod_s_does_not_support_the_new_game_version_yet_The_mod_has_turned_itself_off_so_the_game_runs_without_it_Nothing_in_the_game_has_been_changed() const { return Get("BlazBlue Centralfiction has been updated, and this version of the BBCF Improvement Mod (%s) does not support the new game version yet. The mod has turned itself off, so the game runs without it. Nothing in the game has been changed."); }
+
+        // Open the mod's releases on GitHub
+        inline const char* Open_the_mod_s_releases_on_GitHub() const { return Get("Open the mod's releases on GitHub"); }
+
+        // Don't show this again for this game version
+        inline const char* Don_t_show_this_again_for_this_game_version() const { return Get("Don't show this again for this game version"); }
+
+        // Press Cancel to stop showing this for this game version.
+        inline const char* Press_Cancel_to_stop_showing_this_for_this_game_version() const { return Get("Press Cancel to stop showing this for this game version."); }
+
+        // The full release notes are on GitHub.
+        inline const char* The_full_release_notes_are_on_GitHub() const { return Get("The full release notes are on GitHub."); }
+
+        // A mod update for the new game version is available
+        inline const char* A_mod_update_for_the_new_game_version_is_available() const { return Get("A mod update for the new game version is available"); }
+
+        // BlazBlue Centralfiction has been updated, and this version of the BBCF Improvement Mod (%s) does not support it, so the mod is off for now. %s supports the new game version.
+        inline const char* BlazBlue_Centralfiction_has_been_updated_and_this_version_of_the_BBCF_Improvement_Mod_s_does_not_support_it_so_the_mod_is_off_for_now_s_supports_the_new_game_version() const { return Get("BlazBlue Centralfiction has been updated, and this version of the BBCF Improvement Mod (%s) does not support it, so the mod is off for now. %s supports the new game version."); }
+
+        // Yes: update to %s now (the game closes and restarts)\nNo: ask me again next time\nCancel: skip this version
+        inline const char* Yes_update_to_s_now_the_game_closes_and_restarts_No_ask_me_again_next_time_Cancel_skip_this_version() const { return Get("Yes: update to %s now (the game closes and restarts)\nNo: ask me again next time\nCancel: skip this version"); }
+
+        // Update now
+        inline const char* Update_now() const { return Get("Update now"); }
+
+        // Downloads %s, closes the game, installs the update and starts the game again.
+        inline const char* Downloads_s_closes_the_game_installs_the_update_and_starts_the_game_again() const { return Get("Downloads %s, closes the game, installs the update and starts the game again."); }
+
+        // Play without the mod this time. You will be asked again the next time you start the game.
+        inline const char* Play_without_the_mod_this_time_You_will_be_asked_again_the_next_time_you_start_the_game() const { return Get("Play without the mod this time. You will be asked again the next time you start the game."); }
+
+        // Do not offer %s again. Newer releases will still be offered.
+        inline const char* Do_not_offer_s_again_Newer_releases_will_still_be_offered() const { return Get("Do not offer %s again. Newer releases will still be offered."); }
+
+        // Show release notes
+        inline const char* Show_release_notes() const { return Get("Show release notes"); }
+
+        // Hide release notes
+        inline const char* Hide_release_notes() const { return Get("Hide release notes"); }
+
+        // Open the release on GitHub
+        inline const char* Open_the_release_on_GitHub() const { return Get("Open the release on GitHub"); }
+
+        // Checking the download...
+        inline const char* Checking_the_download() const { return Get("Checking the download..."); }
+
+        // Preparing the update...
+        inline const char* Preparing_the_update() const { return Get("Preparing the update..."); }
+
+        // Downloading... %d%%
+        inline const char* Downloading_d() const { return Get("Downloading... %d%%"); }
+
+        // The update could not be installed
+        inline const char* The_update_could_not_be_installed() const { return Get("The update could not be installed"); }
+
+        // The game keeps running without the mod. You will be asked again the next time you start the game, or you can download the release from GitHub.
+        inline const char* The_game_keeps_running_without_the_mod_You_will_be_asked_again_the_next_time_you_start_the_game_or_you_can_download_the_release_from_GitHub() const { return Get("The game keeps running without the mod. You will be asked again the next time you start the game, or you can download the release from GitHub."); }
+
+        // Updating to %s
+        inline const char* Updating_to_s() const { return Get("Updating to %s"); }
+
+        // Update checks are turned off (CheckUpdates in settings.ini), so the mod cannot look for a release that supports this game version. Check the mod's releases on GitHub.
+        inline const char* Update_checks_are_turned_off_CheckUpdates_in_settings_ini_so_the_mod_cannot_look_for_a_release_that_supports_this_game_version_Check_the_mod_s_releases_on_GitHub() const { return Get("Update checks are turned off (CheckUpdates in settings.ini), so the mod cannot look for a release that supports this game version. Check the mod's releases on GitHub."); }
+
+        // Automatic updates are not available under Wine/Proton. Check the mod's releases on GitHub for one that supports this game version.
+        inline const char* Automatic_updates_are_not_available_under_Wine_Proton_Check_the_mod_s_releases_on_GitHub_for_one_that_supports_this_game_version() const { return Get("Automatic updates are not available under Wine/Proton. Check the mod's releases on GitHub for one that supports this game version."); }
+
+        // When a mod release that supports this game version comes out, the mod will offer to install it here the next time you start the game.
+        inline const char* When_a_mod_release_that_supports_this_game_version_comes_out_the_mod_will_offer_to_install_it_here_the_next_time_you_start_the_game() const { return Get("When a mod release that supports this game version comes out, the mod will offer to install it here the next time you start the game."); }
+
+        // Player Rooms
+        inline const char* Player_Rooms() const { return Get("Player Rooms"); }
+
+        // Show player room list config window
+        inline const char* Show_player_room_list_config_window() const { return Get("Show player room list config window"); }
+
+        // Automatically opens a window while the player room list is on screen, with sorting (connection, player count, room size, name) and filters for that list. It keeps its own settings, separate from the ranked list's. Closing that window is the same as unchecking this.
+        inline const char* Automatically_opens_a_window_while_the_player_room_list_is_on_screen_with_sorting_connection_player_count_room_size_name_and_filters_for_that_list_It_keeps_its_own_settings_separate_from_the_ranked_list_s_Closing_that_window_is_the_same_as_unchecking_this() const { return Get("Automatically opens a window while the player room list is on screen, with sorting (connection, player count, room size, name) and filters for that list. It keeps its own settings, separate from the ranked list's. Closing that window is the same as unchecking this."); }
+
+        // Player Room List Config
+        inline const char* Player_Room_List_Config() const { return Get("Player Room List Config"); }
+
+        // Sort room list
+        inline const char* Sort_room_list() const { return Get("Sort room list"); }
+
+        // Most to Fewest Players
+        inline const char* Most_to_Fewest_Players() const { return Get("Most to Fewest Players"); }
+
+        // Fewest to Most Players
+        inline const char* Fewest_to_Most_Players() const { return Get("Fewest to Most Players"); }
+
+        // Largest to Smallest Room
+        inline const char* Largest_to_Smallest_Room() const { return Get("Largest to Smallest Room"); }
+
+        // Smallest to Largest Room
+        inline const char* Smallest_to_Largest_Room() const { return Get("Smallest to Largest Room"); }
+
+        // Reorders the player room list itself. Connection order matches the list's own Delay rating (0-4) once the game has measured it for a room, updating as it changes. Player counts are the ones the list itself shows, as of the last search.
+        inline const char* Reorders_the_player_room_list_itself_Connection_order_matches_the_list_s_own_Delay_rating_0_4_once_the_game_has_measured_it_for_a_room_updating_as_it_changes_Player_counts_are_the_ones_the_list_itself_shows_as_of_the_last_search() const { return Get("Reorders the player room list itself. Connection order matches the list's own Delay rating (0-4) once the game has measured it for a room, updating as it changes. Player counts are the ones the list itself shows, as of the last search."); }
+
+        // Hides rooms whose Delay rating (0-4) is below the selected level. Rooms whose rating hasn't been measured yet stay visible until it resolves; rows are hidden and restored live as ratings change.
+        inline const char* Hides_rooms_whose_Delay_rating_0_4_is_below_the_selected_level_Rooms_whose_rating_hasn_t_been_measured_yet_stay_visible_until_it_resolves_rows_are_hidden_and_restored_live_as_ratings_change() const { return Get("Hides rooms whose Delay rating (0-4) is below the selected level. Rooms whose rating hasn't been measured yet stay visible until it resolves; rows are hidden and restored live as ratings change."); }
+
+        // Hidden rooms
+        inline const char* Hidden_rooms() const { return Get("Hidden rooms"); }
+
+        // No rooms are currently hidden.
+        inline const char* No_rooms_are_currently_hidden() const { return Get("No rooms are currently hidden."); }
+
+        // 360 and 720 are shorthand for full circles: 360 is 412369874 and 720 is 41236987412369874, so 360A is a 360 super with A on its last frame.
+        inline const char* _360_and_720_are_shorthand_for_full_circles_360_is_412369874_and_720_is_41236987412369874_so_360A_is_a_360_super_with_A_on_its_last_frame() const { return Get("360 and 720 are shorthand for full circles: 360 is 412369874 and 720 is 41236987412369874, so 360A is a 360 super with A on its last frame."); }
+
+        // Run the game in 4 GB mode?
+        inline const char* Run_the_game_in_4_GB_mode() const { return Get("Run the game in 4 GB mode?"); }
+
+        // BBCF is a 32-bit game and only gets 2 GB of memory. In long sessions that memory runs out, and the game closes by itself when a match or a replay loads.
+        inline const char* BBCF_is_a_32_bit_game_and_only_gets_2_GB_of_memory_In_long_sessions_that_memory_runs_out_and_the_game_closes_by_itself_when_a_match_or_a_replay_loads() const { return Get("BBCF is a 32-bit game and only gets 2 GB of memory. In long sessions that memory runs out, and the game closes by itself when a match or a replay loads."); }
+
+        // The mod can run the game with 4 GB instead. If you accept:
+        inline const char* The_mod_can_run_the_game_with_4_GB_instead_If_you_accept() const { return Get("The mod can run the game with 4 GB instead. If you accept:"); }
+
+        // The mod makes a copy of BBCF.exe called BBCF_IM_4GB.exe, with one setting changed so Windows gives it 4 GB. Your BBCF.exe is not modified.
+        inline const char* The_mod_makes_a_copy_of_BBCF_exe_called_BBCF_IM_4GB_exe_with_one_setting_changed_so_Windows_gives_it_4_GB_Your_BBCF_exe_is_not_modified() const { return Get("The mod makes a copy of BBCF.exe called BBCF_IM_4GB.exe, with one setting changed so Windows gives it 4 GB. Your BBCF.exe is not modified."); }
+
+        // From then on, starting the game from Steam starts that copy. Your saves, settings and Steam work as before.
+        inline const char* From_then_on_starting_the_game_from_Steam_starts_that_copy_Your_saves_settings_and_Steam_work_as_before() const { return Get("From then on, starting the game from Steam starts that copy. Your saves, settings and Steam work as before."); }
+
+        // The game closes and starts again by itself, once, right now.
+        inline const char* The_game_closes_and_starts_again_by_itself_once_right_now() const { return Get("The game closes and starts again by itself, once, right now."); }
+
+        // If you ever remove the mod, the game just starts normally again. You can turn this off at any time in the mod's Settings (4 GB mode).
+        inline const char* If_you_ever_remove_the_mod_the_game_just_starts_normally_again_You_can_turn_this_off_at_any_time_in_the_mod_s_Settings_4_GB_mode() const { return Get("If you ever remove the mod, the game just starts normally again. You can turn this off at any time in the mod's Settings (4 GB mode)."); }
+
+        // Could not switch to 4 GB mode:
+        inline const char* Could_not_switch_to_4_GB_mode() const { return Get("Could not switch to 4 GB mode:"); }
+
+        // Restart in 4 GB mode
+        inline const char* Restart_in_4_GB_mode() const { return Get("Restart in 4 GB mode"); }
+
+        // You are running the game through Wine or Proton. 4 GB mode has not been tested there. If the game does not start afterwards, set LargeAddressSpace=0 in settings.ini.
+        inline const char* You_are_running_the_game_through_Wine_or_Proton_4_GB_mode_has_not_been_tested_there_If_the_game_does_not_start_afterwards_set_LargeAddressSpace_0_in_settings_ini() const { return Get("You are running the game through Wine or Proton. 4 GB mode has not been tested there. If the game does not start afterwards, set LargeAddressSpace=0 in settings.ini."); }
+
+        // Not now
+        inline const char* Not_now() const { return Get("Not now"); }
+
+        // No, don't ask again
+        inline const char* No_don_t_ask_again() const { return Get("No, don't ask again"); }
+
+        // Graphics and compatibility settings you gave BBCF.exe in Windows carry over to the copy. If Windows Firewall has rules for BBCF.exe, Windows asks once for permission to copy them too.
+        inline const char* Graphics_and_compatibility_settings_you_gave_BBCF_exe_in_Windows_carry_over_to_the_copy_If_Windows_Firewall_has_rules_for_BBCF_exe_Windows_asks_once_for_permission_to_copy_them_too() const { return Get("Graphics and compatibility settings you gave BBCF.exe in Windows carry over to the copy. If Windows Firewall has rules for BBCF.exe, Windows asks once for permission to copy them too."); }
+
+        // Today
+        inline const char* Today() const { return Get("Today"); }
+
+        // Yesterday
+        inline const char* Yesterday() const { return Get("Yesterday"); }
+
+        // Last 7 days
+        inline const char* Last_7_days() const { return Get("Last 7 days"); }
+
+        // All time
+        inline const char* All_time() const { return Get("All time"); }
+
+        // match
+        inline const char* match_2() const { return Get("match"); }
+
+        // matches
+        inline const char* matches_2() const { return Get("matches"); }
+
+        // No matches
+        inline const char* No_matches() const { return Get("No matches"); }
+
+        // Time
+        inline const char* Time_2() const { return Get("Time"); }
+
+        // Result
+        inline const char* Result() const { return Get("Result"); }
+
+        // WIN
+        inline const char* WIN_2() const { return Get("WIN"); }
+
+        // LOSE
+        inline const char* LOSE() const { return Get("LOSE"); }
+
+        // All characters
+        inline const char* All_characters() const { return Get("All characters"); }
+
+        // No ranked matches recorded yet.
+        inline const char* No_ranked_matches_recorded_yet() const { return Get("No ranked matches recorded yet."); }
+
+        // Every ranked match you play from now on shows up here, with how it moved your LP.
+        inline const char* Every_ranked_match_you_play_from_now_on_shows_up_here_with_how_it_moved_your_LP() const { return Get("Every ranked match you play from now on shows up here, with how it moved your LP."); }
+
+        // Rank History
+        inline const char* Rank_History() const { return Get("Rank History"); }
+
+        // Rank history
+        inline const char* Rank_history_2() const { return Get("Rank history"); }
+
+        // Ranked leaderboard
+        inline const char* Ranked_leaderboard() const { return Get("Ranked leaderboard"); }
+
+        // Every ranked match you have played with the mod, day by day: who you played, whether you won, how much LP it was worth, and when you ranked up or down.
+        inline const char* Every_ranked_match_you_have_played_with_the_mod_day_by_day_who_you_played_whether_you_won_how_much_LP_it_was_worth_and_when_you_ranked_up_or_down() const { return Get("Every ranked match you have played with the mod, day by day: who you played, whether you won, how much LP it was worth, and when you ranked up or down."); }
+
+        // %s to %s
+        inline const char* s_to_s() const { return Get("%s to %s"); }
+
+        // Into this rank
+        inline const char* Into_this_rank() const { return Get("Into this rank"); }
+
+        // Left to %s
+        inline const char* Left_to_s() const { return Get("Left to %s"); }
+
+        // Total LP
+        inline const char* Total_LP() const { return Get("Total LP"); }
+
+        // Promotion
+        inline const char* Promotion() const { return Get("Promotion"); }
+
+        // Demotion
+        inline const char* Demotion() const { return Get("Demotion"); }
+
+        // Clear history...
+        inline const char* Clear_history() const { return Get("Clear history..."); }
+
+        // Clear rank history?###ClearRankHistory
+        inline const char* Clear_rank_history_ClearRankHistory() const { return Get("Clear rank history?###ClearRankHistory"); }
+
+        // This deletes all %zu ranked matches recorded for this Steam account.
+        inline const char* This_deletes_all_zu_ranked_matches_recorded_for_this_Steam_account() const { return Get("This deletes all %zu ranked matches recorded for this Steam account."); }
+
+        // Your rank and LP are not affected. This cannot be undone.
+        inline const char* Your_rank_and_LP_are_not_affected_This_cannot_be_undone() const { return Get("Your rank and LP are not affected. This cannot be undone."); }
+
+        // Match settings
+        inline const char* Match_settings() const { return Get("Match settings"); }
+
+        // Close PC & connection stats
+        inline const char* Close_PC_connection_stats() const { return Get("Close PC & connection stats"); }
+
+        // Open PC & connection stats
+        inline const char* Open_PC_connection_stats() const { return Get("Open PC & connection stats"); }
+
+        // A separate window with how fast each PC runs the game, the connection between the players, and who is causing any lag. Also Ctrl+F2.
+        inline const char* A_separate_window_with_how_fast_each_PC_runs_the_game_the_connection_between_the_players_and_who_is_causing_any_lag_Also_Ctrl_F2() const { return Get("A separate window with how fast each PC runs the game, the connection between the players, and who is causing any lag. Also Ctrl+F2."); }
+
+        // Role
+        inline const char* Role() const { return Get("Role"); }
+
+        // In room
+        inline const char* In_room() const { return Get("In room"); }
+
+        // Another match
+        inline const char* Another_match() const { return Get("Another match"); }
+
+        // Playing
+        inline const char* Playing() const { return Get("Playing"); }
+
+        // Older mod
+        inline const char* Older_mod() const { return Get("Older mod"); }
+
+        // Runs a version of the mod older than 8.9.2, which does not say which version it is.
+        inline const char* Runs_a_version_of_the_mod_older_than_8_9_2_which_does_not_say_which_version_it_is() const { return Get("Runs a version of the mod older than 8.9.2, which does not say which version it is."); }
+
+        // No mod
+        inline const char* No_mod() const { return Get("No mod"); }
+
+        // No reply to the mod's room handshake: this player runs the plain game. Someone who has only just joined can show this for a moment.
+        inline const char* No_reply_to_the_mod_s_room_handshake_this_player_runs_the_plain_game_Someone_who_has_only_just_joined_can_show_this_for_a_moment() const { return Get("No reply to the mod's room handshake: this player runs the plain game. Someone who has only just joined can show this for a moment."); }
+
+        // Measuring...
+        inline const char* Measuring() const { return Get("Measuring..."); }
+
+        // Too slow for 60 FPS
+        inline const char* Too_slow_for_60_FPS() const { return Get("Too slow for 60 FPS"); }
+
+        // Dropping frames
+        inline const char* Dropping_frames() const { return Get("Dropping frames"); }
+
+        // OK, little headroom
+        inline const char* OK_little_headroom() const { return Get("OK, little headroom"); }
+
+        // Good
+        inline const char* Good() const { return Get("Good"); }
+
+        // Rollback: OK
+        inline const char* Rollback_OK() const { return Get("Rollback: OK"); }
+
+        // Rollback: may lag
+        inline const char* Rollback_may_lag() const { return Get("Rollback: may lag"); }
+
+        // Rollback: none yet
+        inline const char* Rollback_none_yet() const { return Get("Rollback: none yet"); }
+
+        // Rollback: too few to judge
+        inline const char* Rollback_too_few_to_judge() const { return Get("Rollback: too few to judge"); }
+
+        // %u, deepest %u f
+        inline const char* u_deepest_u_f() const { return Get("%u, deepest %u f"); }
+
+        // longest
+        inline const char* longest() const { return Get("longest"); }
+
+        // %.2f ms + %.2f ms/frame
+        inline const char* _2f_ms_2f_ms_frame() const { return Get("%.2f ms + %.2f ms/frame"); }
+
+        // 99+ (needs %d)
+        inline const char* _99_needs_d() const { return Get("99+ (needs %d)"); }
+
+        // %d (needs %d)
+        inline const char* d_needs_d() const { return Get("%d (needs %d)"); }
+
+        // %u (%u frames)
+        inline const char* u_u_frames() const { return Get("%u (%u frames)"); }
+
+        // Steam relay
+        inline const char* Steam_relay() const { return Get("Steam relay"); }
+
+        // Direct
+        inline const char* Direct() const { return Get("Direct"); }
+
+        // Checking... give it a few seconds of play.
+        inline const char* Checking_give_it_a_few_seconds_of_play() const { return Get("Checking... give it a few seconds of play."); }
+
+        // Nobody's - it is running smoothly.
+        inline const char* Nobody_s_it_is_running_smoothly() const { return Get("Nobody's - it is running smoothly."); }
+
+        // The connection is unsteady, but it is not clear whose side it is.
+        inline const char* The_connection_is_unsteady_but_it_is_not_clear_whose_side_it_is() const { return Get("The connection is unsteady, but it is not clear whose side it is."); }
+
+        // The route: Steam can't connect you directly and detours through its servers.
+        inline const char* The_route_Steam_can_t_connect_you_directly_and_detours_through_its_servers() const { return Get("The route: Steam can't connect you directly and detours through its servers."); }
+
+        // Nobody's fault - you are just far apart.
+        inline const char* Nobody_s_fault_you_are_just_far_apart() const { return Get("Nobody's fault - you are just far apart."); }
+
+        // The route: the connection takes a detour - it should be faster.
+        inline const char* The_route_the_connection_takes_a_detour_it_should_be_faster() const { return Get("The route: the connection takes a detour - it should be faster."); }
+
+        // Struggling (can't hold 60 FPS)
+        inline const char* Struggling_can_t_hold_60_FPS() const { return Get("Struggling (can't hold 60 FPS)"); }
+
+        // Checking...
+        inline const char* Checking() const { return Get("Checking..."); }
+
+        // Unstable
+        inline const char* Unstable() const { return Get("Unstable"); }
+
+        // Slow line
+        inline const char* Slow_line() const { return Get("Slow line"); }
+
+        // You
+        inline const char* You() const { return Get("You"); }
+
+        // Recommendation: no VPN needed - the ping is what your locations allow.
+        inline const char* Recommendation_no_VPN_needed_the_ping_is_what_your_locations_allow() const { return Get("Recommendation: no VPN needed - the ping is what your locations allow."); }
+
+        // Recommendation: no VPN needed - the route is as short as it can be. Your own line is slow to reach the internet; only a better connection lowers that.
+        inline const char* Recommendation_no_VPN_needed_the_route_is_as_short_as_it_can_be_Your_own_line_is_slow_to_reach_the_internet_only_a_better_connection_lowers_that() const { return Get("Recommendation: no VPN needed - the route is as short as it can be. Your own line is slow to reach the internet; only a better connection lowers that."); }
+
+        // Recommendation: no VPN needed - the route is as short as it can be. Your opponent's line is slow to reach the internet; only a better connection lowers that.
+        inline const char* Recommendation_no_VPN_needed_the_route_is_as_short_as_it_can_be_Your_opponent_s_line_is_slow_to_reach_the_internet_only_a_better_connection_lowers_that() const { return Get("Recommendation: no VPN needed - the route is as short as it can be. Your opponent's line is slow to reach the internet; only a better connection lowers that."); }
+
+        // Recommendation: no VPN needed - the route is as short as it can be. %s's line is slow to reach the internet; only a better connection lowers that.
+        inline const char* Recommendation_no_VPN_needed_the_route_is_as_short_as_it_can_be_s_s_line_is_slow_to_reach_the_internet_only_a_better_connection_lowers_that() const { return Get("Recommendation: no VPN needed - the route is as short as it can be. %s's line is slow to reach the internet; only a better connection lowers that."); }
+
+        // Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - the path between your two providers is the slow part.
+        inline const char* Recommendation_either_of_you_could_try_a_VPN_e_g_Cloudflare_WARP_the_path_between_your_two_providers_is_the_slow_part() const { return Get("Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - the path between your two providers is the slow part."); }
+
+        // Route check off: the connection goes through Steam's servers (no direct connection), so routes can't be compared.
+        inline const char* Route_check_off_the_connection_goes_through_Steam_s_servers_no_direct_connection_so_routes_can_t_be_compared() const { return Get("Route check off: the connection goes through Steam's servers (no direct connection), so routes can't be compared."); }
+
+        // Route check: waiting for both sides' numbers.
+        inline const char* Route_check_waiting_for_both_sides_numbers() const { return Get("Route check: waiting for both sides' numbers."); }
+
+        // Route check: needs both players on this mod version.
+        inline const char* Route_check_needs_both_players_on_this_mod_version() const { return Get("Route check: needs both players on this mod version."); }
+
+        // Wi-Fi
+        inline const char* Wi_Fi() const { return Get("Wi-Fi"); }
+
+        // Wired
+        inline const char* Wired() const { return Get("Wired"); }
+
+        // Status
+        inline const char* Status() const { return Get("Status"); }
+
+        // on Wi-Fi
+        inline const char* on_Wi_Fi() const { return Get("on Wi-Fi"); }
+
+        // Copy stats
+        inline const char* Copy_stats() const { return Get("Copy stats"); }
+
+        // Copies what this window says, with each player's mod version and all the numbers, as text ready to paste into Discord.
+        inline const char* Copies_what_this_window_says_with_each_player_s_mod_version_and_all_the_numbers_as_text_ready_to_paste_into_Discord() const { return Get("Copies what this window says, with each player's mod version and all the numbers, as text ready to paste into Discord."); }
+
+        // Shows during an online match, for both players and for spectators: whether each PC keeps up, how good each connection is, and whose side any lag is on.
+        inline const char* Shows_during_an_online_match_for_both_players_and_for_spectators_whether_each_PC_keeps_up_how_good_each_connection_is_and_whose_side_any_lag_is_on() const { return Get("Shows during an online match, for both players and for spectators: whether each PC keeps up, how good each connection is, and whose side any lag is on."); }
+
+        // If it lags, whose side is it on?
+        inline const char* If_it_lags_whose_side_is_it_on() const { return Get("If it lags, whose side is it on?"); }
+
+        // That side is on Wi-Fi: a cable will most likely fix it.
+        inline const char* That_side_is_on_Wi_Fi_a_cable_will_most_likely_fix_it() const { return Get("That side is on Wi-Fi: a cable will most likely fix it."); }
+
+        // That side is already wired, so it is the line itself or something else using it (downloads, streams, other devices).
+        inline const char* That_side_is_already_wired_so_it_is_the_line_itself_or_something_else_using_it_downloads_streams_other_devices() const { return Get("That side is already wired, so it is the line itself or something else using it (downloads, streams, other devices)."); }
+
+        // Offline test: your side only
+        inline const char* Offline_test_your_side_only() const { return Get("Offline test: your side only"); }
+
+        // PC
+        inline const char* PC() const { return Get("PC"); }
+
+        // Whether this PC runs the game at a full 60 frames per second. If one PC can't, the game slows down for both players.
+        inline const char* Whether_this_PC_runs_the_game_at_a_full_60_frames_per_second_If_one_PC_can_t_the_game_slows_down_for_both_players() const { return Get("Whether this PC runs the game at a full 60 frames per second. If one PC can't, the game slows down for both players."); }
+
+        // Connection
+        inline const char* Connection() const { return Get("Connection"); }
+
+        // Good: this player's messages arrive steadily and their line is quick. Unstable: their messages arrive with long pauses (often Wi-Fi or a busy line). Slow line: their internet is slow to reach even Valve's nearest server (measured by Steam), so it adds delay to every match.
+        inline const char* Good_this_player_s_messages_arrive_steadily_and_their_line_is_quick_Unstable_their_messages_arrive_with_long_pauses_often_Wi_Fi_or_a_busy_line_Slow_line_their_internet_is_slow_to_reach_even_Valve_s_nearest_server_measured_by_Steam_so_it_adds_delay_to_every_match() const { return Get("Good: this player's messages arrive steadily and their line is quick. Unstable: their messages arrive with long pauses (often Wi-Fi or a busy line). Slow line: their internet is slow to reach even Valve's nearest server (measured by Steam), so it adds delay to every match."); }
+
+        // Ping between you: %u ms (%s) - your locations allow about %d ms
+        inline const char* Ping_between_you_u_ms_s_your_locations_allow_about_d_ms() const { return Get("Ping between you: %u ms (%s) - your locations allow about %d ms"); }
+
+        // Ping between you: %u ms (%s)
+        inline const char* Ping_between_you_u_ms_s() const { return Get("Ping between you: %u ms (%s)"); }
+
+        // How long a message takes to go to the other player and back. Under about 60 ms feels local; over about 100 ms the game has to correct more often. The ping is shared by both players - the Connection row says whose line adds to it.
+        inline const char* How_long_a_message_takes_to_go_to_the_other_player_and_back_Under_about_60_ms_feels_local_over_about_100_ms_the_game_has_to_correct_more_often_The_ping_is_shared_by_both_players_the_Connection_row_says_whose_line_adds_to_it() const { return Get("How long a message takes to go to the other player and back. Under about 60 ms feels local; over about 100 ms the game has to correct more often. The ping is shared by both players - the Connection row says whose line adds to it."); }
+
+        // Route: through Steam's servers (no direct connection)
+        inline const char* Route_through_Steam_s_servers_no_direct_connection() const { return Get("Route: through Steam's servers (no direct connection)"); }
+
+        // Route: direct
+        inline const char* Route_direct() const { return Get("Route: direct"); }
+
+        // Ping between you: not measured yet
+        inline const char* Ping_between_you_not_measured_yet() const { return Get("Ping between you: not measured yet"); }
+
+        // Details
+        inline const char* Details() const { return Get("Details"); }
+
+        // Whether each PC keeps up with 60 FPS (first line) and can absorb the rollbacks this connection produces without slowing down (second line).
+        inline const char* Whether_each_PC_keeps_up_with_60_FPS_first_line_and_can_absorb_the_rollbacks_this_connection_produces_without_slowing_down_second_line() const { return Get("Whether each PC keeps up with 60 FPS (first line) and can absorb the rollbacks this connection produces without slowing down (second line)."); }
+
+        // %s's numbers: %.0f s ago
+        inline const char* s_s_numbers_0f_s_ago() const { return Get("%s's numbers: %.0f s ago"); }
+
+        // Test: spectator view with fake players
+        inline const char* Test_spectator_view_with_fake_players() const { return Get("Test: spectator view with fake players"); }
+
+        // In-development check, offline only: shows the spectator layout fed by made-up player reports pushed through the same receive code as real ones. It cycles through ten situations every 6 seconds (the connection icons follow it too).
+        inline const char* In_development_check_offline_only_shows_the_spectator_layout_fed_by_made_up_player_reports_pushed_through_the_same_receive_code_as_real_ones_It_cycles_through_ten_situations_every_6_seconds_the_connection_icons_follow_it_too() const { return Get("In-development check, offline only: shows the spectator layout fed by made-up player reports pushed through the same receive code as real ones. It cycles through ten situations every 6 seconds (the connection icons follow it too)."); }
+
+        // Game+Draw
+        inline const char* Game_Draw() const { return Get("Game+Draw"); }
+
+        // How fast this PC runs one full game frame - the game update and the drawing - compared with what 60 FPS needs. 100% is exactly enough; below 100% the game cannot hold 60 FPS and both players feel it. Measured without the frame limiter or vsync wait, as the typical (90th percentile) frame of the last 2 seconds.
+        inline const char* How_fast_this_PC_runs_one_full_game_frame_the_game_update_and_the_drawing_compared_with_what_60_FPS_needs_100_is_exactly_enough_below_100_the_game_cannot_hold_60_FPS_and_both_players_feel_it_Measured_without_the_frame_limiter_or_vsync_wait_as_the_typical_90th_percentile_frame_of_the_last_2_seconds() const { return Get("How fast this PC runs one full game frame - the game update and the drawing - compared with what 60 FPS needs. 100% is exactly enough; below 100% the game cannot hold 60 FPS and both players feel it. Measured without the frame limiter or vsync wait, as the typical (90th percentile) frame of the last 2 seconds."); }
+
+        // Resim
+        inline const char* Resim() const { return Get("Resim"); }
+
+        // How fast this PC re-simulates frames during a rollback, compared with a 60 FPS frame. A rollback redoes several frames inside a single frame, so this needs to be well above 100%. The bar shows how many rollback frames fit in one frame; the tick is 8, the most the game ever does.
+        inline const char* How_fast_this_PC_re_simulates_frames_during_a_rollback_compared_with_a_60_FPS_frame_A_rollback_redoes_several_frames_inside_a_single_frame_so_this_needs_to_be_well_above_100_The_bar_shows_how_many_rollback_frames_fit_in_one_frame_the_tick_is_8_the_most_the_game_ever_does() const { return Get("How fast this PC re-simulates frames during a rollback, compared with a 60 FPS frame. A rollback redoes several frames inside a single frame, so this needs to be well above 100%. The bar shows how many rollback frames fit in one frame; the tick is 8, the most the game ever does."); }
+
+        // Ping
+        inline const char* Ping() const { return Get("Ping"); }
+
+        // Round trip time between the two of you, as the game's netcode measures it once a second. Higher ping means deeper rollbacks; that is distance, not a fault.
+        inline const char* Round_trip_time_between_the_two_of_you_as_the_game_s_netcode_measures_it_once_a_second_Higher_ping_means_deeper_rollbacks_that_is_distance_not_a_fault() const { return Get("Round trip time between the two of you, as the game's netcode measures it once a second. Higher ping means deeper rollbacks; that is distance, not a fault."); }
+
+        // Rollbacks (2 s)
+        inline const char* Rollbacks_2_s() const { return Get("Rollbacks (2 s)"); }
+
+        // How many times the game rolled back in the last 2 seconds, and the deepest one in frames. A few shallow rollbacks are normal online.
+        inline const char* How_many_times_the_game_rolled_back_in_the_last_2_seconds_and_the_deepest_one_in_frames_A_few_shallow_rollbacks_are_normal_online() const { return Get("How many times the game rolled back in the last 2 seconds, and the deepest one in frames. A few shallow rollbacks are normal online."); }
+
+        // Frame cost
+        inline const char* Frame_cost() const { return Get("Frame cost"); }
+
+        // Game+Draw time in milliseconds: average / typical (90th percentile) / worst, over the last 2 seconds. A 60 FPS frame is 16.7 ms.
+        inline const char* Game_Draw_time_in_milliseconds_average_typical_90th_percentile_worst_over_the_last_2_seconds_A_60_FPS_frame_is_16_7_ms() const { return Get("Game+Draw time in milliseconds: average / typical (90th percentile) / worst, over the last 2 seconds. A 60 FPS frame is 16.7 ms."); }
+
+        // Mod overlay
+        inline const char* Mod_overlay() const { return Get("Mod overlay"); }
+
+        // The part of the average frame cost that is this mod's own work: its overlay windows and per-frame managers. Included in Game+Draw, since the PC has to do it too.
+        inline const char* The_part_of_the_average_frame_cost_that_is_this_mod_s_own_work_its_overlay_windows_and_per_frame_managers_Included_in_Game_Draw_since_the_PC_has_to_do_it_too() const { return Get("The part of the average frame cost that is this mod's own work: its overlay windows and per-frame managers. Included in Game+Draw, since the PC has to do it too."); }
+
+        // Real FPS
+        inline const char* Real_FPS() const { return Get("Real FPS"); }
+
+        // Frames actually shown per second, and the longest gap between two frames, over the last 2 seconds. This also catches a slow graphics card, which Game+Draw cannot see.
+        inline const char* Frames_actually_shown_per_second_and_the_longest_gap_between_two_frames_over_the_last_2_seconds_This_also_catches_a_slow_graphics_card_which_Game_Draw_cannot_see() const { return Get("Frames actually shown per second, and the longest gap between two frames, over the last 2 seconds. This also catches a slow graphics card, which Game+Draw cannot see."); }
+
+        // Resim cost
+        inline const char* Resim_cost() const { return Get("Resim cost"); }
+
+        // What one rollback costs: a fixed part (loading the saved moment) plus a part per re-simulated frame, worked out from the last 64 rollbacks.
+        inline const char* What_one_rollback_costs_a_fixed_part_loading_the_saved_moment_plus_a_part_per_re_simulated_frame_worked_out_from_the_last_64_rollbacks() const { return Get("What one rollback costs: a fixed part (loading the saved moment) plus a part per re-simulated frame, worked out from the last 64 rollbacks."); }
+
+        // Rollback headroom
+        inline const char* Rollback_headroom() const { return Get("Rollback headroom"); }
+
+        // How many rollback frames fit in one 60 FPS frame on top of a normal frame, and how many this connection realistically needs (from the ping, plus a margin). Below that, deep rollbacks could slow the game down. Judged only after 8 rollbacks.
+        inline const char* How_many_rollback_frames_fit_in_one_60_FPS_frame_on_top_of_a_normal_frame_and_how_many_this_connection_realistically_needs_from_the_ping_plus_a_margin_Below_that_deep_rollbacks_could_slow_the_game_down_Judged_only_after_8_rollbacks() const { return Get("How many rollback frames fit in one 60 FPS frame on top of a normal frame, and how many this connection realistically needs (from the ping, plus a margin). Below that, deep rollbacks could slow the game down. Judged only after 8 rollbacks."); }
+
+        // Rollbacks (match)
+        inline const char* Rollbacks_match() const { return Get("Rollbacks (match)"); }
+
+        // Rollbacks this match, and how many frames they re-simulated in total.
+        inline const char* Rollbacks_this_match_and_how_many_frames_they_re_simulated_in_total() const { return Get("Rollbacks this match, and how many frames they re-simulated in total."); }
+
+        // Jitter
+        inline const char* Jitter() const { return Get("Jitter"); }
+
+        // How much the ping changes from one second to the next. A steady connection stays under about 10 ms; big swings mean an unstable connection (Wi-Fi, a busy line).
+        inline const char* How_much_the_ping_changes_from_one_second_to_the_next_A_steady_connection_stays_under_about_10_ms_big_swings_mean_an_unstable_connection_Wi_Fi_a_busy_line() const { return Get("How much the ping changes from one second to the next. A steady connection stays under about 10 ms; big swings mean an unstable connection (Wi-Fi, a busy line)."); }
+
+        // Longest silence
+        inline const char* Longest_silence() const { return Get("Longest silence"); }
+
+        // The longest stretch in the last 2 seconds with no packet from the other player. The game sends every frame, so anything past about 120 ms is a hiccup: packets lost or held up on the way. In your column it is their packets reaching you; in theirs, yours reaching them.
+        inline const char* The_longest_stretch_in_the_last_2_seconds_with_no_packet_from_the_other_player_The_game_sends_every_frame_so_anything_past_about_120_ms_is_a_hiccup_packets_lost_or_held_up_on_the_way_In_your_column_it_is_their_packets_reaching_you_in_theirs_yours_reaching_them() const { return Get("The longest stretch in the last 2 seconds with no packet from the other player. The game sends every frame, so anything past about 120 ms is a hiccup: packets lost or held up on the way. In your column it is their packets reaching you; in theirs, yours reaching them."); }
+
+        // Unconfirmed frames
+        inline const char* Unconfirmed_frames() const { return Get("Unconfirmed frames"); }
+
+        // The most frames the game had to guess the other player's input for, in the last 2 seconds. This is how deep a rollback could get right now.
+        inline const char* The_most_frames_the_game_had_to_guess_the_other_player_s_input_for_in_the_last_2_seconds_This_is_how_deep_a_rollback_could_get_right_now() const { return Get("The most frames the game had to guess the other player's input for, in the last 2 seconds. This is how deep a rollback could get right now."); }
+
+        // Unacked inputs
+        inline const char* Unacked_inputs() const { return Get("Unacked inputs"); }
+
+        // Inputs this side has sent that the other side has not confirmed yet. It climbs when packets are lost or the connection stalls.
+        inline const char* Inputs_this_side_has_sent_that_the_other_side_has_not_confirmed_yet_It_climbs_when_packets_are_lost_or_the_connection_stalls() const { return Get("Inputs this side has sent that the other side has not confirmed yet. It climbs when packets are lost or the connection stalls."); }
+
+        // The netcode's estimate of how far ahead each side's game runs (this side / the other side). The side ahead waits for the other now and then; a large steady number usually means one PC is slow.
+        inline const char* The_netcode_s_estimate_of_how_far_ahead_each_side_s_game_runs_this_side_the_other_side_The_side_ahead_waits_for_the_other_now_and_then_a_large_steady_number_usually_means_one_PC_is_slow() const { return Get("The netcode's estimate of how far ahead each side's game runs (this side / the other side). The side ahead waits for the other now and then; a large steady number usually means one PC is slow."); }
+
+        // Route
+        inline const char* Route() const { return Get("Route"); }
+
+        // Whether Steam sends your traffic directly to the other player or through Valve's relay servers. A relay adds some ping but is not itself a problem.
+        inline const char* Whether_Steam_sends_your_traffic_directly_to_the_other_player_or_through_Valve_s_relay_servers_A_relay_adds_some_ping_but_is_not_itself_a_problem() const { return Get("Whether Steam sends your traffic directly to the other player or through Valve's relay servers. A relay adds some ping but is not itself a problem."); }
+
+        // Ping to nearest Valve server
+        inline const char* Ping_to_nearest_Valve_server() const { return Get("Ping to nearest Valve server"); }
+
+        // This player's own line: the ping from their PC to the closest of Valve's servers, measured by Steam. It does not depend on the opponent, so it shows whose line adds delay. Above about 60 ms the line itself is slow (Wi-Fi, a long distance to the nearest server, or a slow connection).
+        inline const char* This_player_s_own_line_the_ping_from_their_PC_to_the_closest_of_Valve_s_servers_measured_by_Steam_It_does_not_depend_on_the_opponent_so_it_shows_whose_line_adds_delay_Above_about_60_ms_the_line_itself_is_slow_Wi_Fi_a_long_distance_to_the_nearest_server_or_a_slow_connection() const { return Get("This player's own line: the ping from their PC to the closest of Valve's servers, measured by Steam. It does not depend on the opponent, so it shows whose line adds delay. Above about 60 ms the line itself is slow (Wi-Fi, a long distance to the nearest server, or a slow connection)."); }
+
+        // No opponent
+        inline const char* No_opponent() const { return Get("No opponent"); }
+
+        // Waiting...
+        inline const char* Waiting() const { return Get("Waiting..."); }
+
+        // No reply
+        inline const char* No_reply() const { return Get("No reply"); }
+
+        // No update
+        inline const char* No_update() const { return Get("No update"); }
+
+        // n/a
+        inline const char* n_a() const { return Get("n/a"); }
+
+        // This player has not been found in the room yet.
+        inline const char* This_player_has_not_been_found_in_the_room_yet() const { return Get("This player has not been found in the room yet."); }
+
+        // This player is not running the Improvement Mod, so there are no numbers from their side. The ping and your own side still work.
+        inline const char* This_player_is_not_running_the_Improvement_Mod_so_there_are_no_numbers_from_their_side_The_ping_and_your_own_side_still_work() const { return Get("This player is not running the Improvement Mod, so there are no numbers from their side. The ping and your own side still work."); }
+
+        // This player runs a version of the mod older than 8.9.2, which cannot share these numbers. They need to update.
+        inline const char* This_player_runs_a_version_of_the_mod_older_than_8_9_2_which_cannot_share_these_numbers_They_need_to_update() const { return Get("This player runs a version of the mod older than 8.9.2, which cannot share these numbers. They need to update."); }
+
+        // Asking this player's mod for its numbers. They arrive about a second after this window opens.
+        inline const char* Asking_this_player_s_mod_for_its_numbers_They_arrive_about_a_second_after_this_window_opens() const { return Get("Asking this player's mod for its numbers. They arrive about a second after this window opens."); }
+
+        // This player's mod did not answer. It is probably an early test version.
+        inline const char* This_player_s_mod_did_not_answer_It_is_probably_an_early_test_version() const { return Get("This player's mod did not answer. It is probably an early test version."); }
+
+        // This player's numbers stopped arriving.
+        inline const char* This_player_s_numbers_stopped_arriving() const { return Get("This player's numbers stopped arriving."); }
+
+        // Both PCs keep up and the connection is steady. A few small rollbacks are normal online.
+        inline const char* Both_PCs_keep_up_and_the_connection_is_steady_A_few_small_rollbacks_are_normal_online() const { return Get("Both PCs keep up and the connection is steady. A few small rollbacks are normal online."); }
+
+        // The game has to wait for the slower PC, so both players feel it. Closing other programs or lowering the graphics settings can help.
+        inline const char* The_game_has_to_wait_for_the_slower_PC_so_both_players_feel_it_Closing_other_programs_or_lowering_the_graphics_settings_can_help() const { return Get("The game has to wait for the slower PC, so both players feel it. Closing other programs or lowering the graphics settings can help."); }
+
+        // Messages from that side arrive with long pauses - usually Wi-Fi or someone else using the connection. A cable instead of Wi-Fi usually fixes it.
+        inline const char* Messages_from_that_side_arrive_with_long_pauses_usually_Wi_Fi_or_someone_else_using_the_connection_A_cable_instead_of_Wi_Fi_usually_fixes_it() const { return Get("Messages from that side arrive with long pauses - usually Wi-Fi or someone else using the connection. A cable instead of Wi-Fi usually fixes it."); }
+
+        // Messages arrive unevenly. Wi-Fi or a busy connection on either side can do this; a cable instead of Wi-Fi is the first thing to try.
+        inline const char* Messages_arrive_unevenly_Wi_Fi_or_a_busy_connection_on_either_side_can_do_this_a_cable_instead_of_Wi_Fi_is_the_first_thing_to_try() const { return Get("Messages arrive unevenly. Wi-Fi or a busy connection on either side can do this; a cable instead of Wi-Fi is the first thing to try."); }
+
+        // That side's internet is slow to reach even Valve's nearest server. A cable helps if it is on Wi-Fi; otherwise it is the internet provider, or a long way to the nearest server.
+        inline const char* That_side_s_internet_is_slow_to_reach_even_Valve_s_nearest_server_A_cable_helps_if_it_is_on_Wi_Fi_otherwise_it_is_the_internet_provider_or_a_long_way_to_the_nearest_server() const { return Get("That side's internet is slow to reach even Valve's nearest server. A cable helps if it is on Wi-Fi; otherwise it is the internet provider, or a long way to the nearest server."); }
+
+        // Opening the game's ports on the router, or a VPN, can let Steam connect you directly, which usually lowers the ping.
+        inline const char* Opening_the_game_s_ports_on_the_router_or_a_VPN_can_let_Steam_connect_you_directly_which_usually_lowers_the_ping() const { return Get("Opening the game's ports on the router, or a VPN, can let Steam connect you directly, which usually lowers the ping."); }
+
+        // Both internet lines look fine; the delay is the distance between you. A VPN rarely helps here.
+        inline const char* Both_internet_lines_look_fine_the_delay_is_the_distance_between_you_A_VPN_rarely_helps_here() const { return Get("Both internet lines look fine; the delay is the distance between you. A VPN rarely helps here."); }
+
+        // Steam's map of where you both are says the ping could be clearly lower. See the recommendation below.
+        inline const char* Steam_s_map_of_where_you_both_are_says_the_ping_could_be_clearly_lower_See_the_recommendation_below() const { return Get("Steam's map of where you both are says the ping could be clearly lower. See the recommendation below."); }
+
+        // How this is decided: a PC that can't hold 60 FPS comes first. Then the connection: long pauses between messages from one side point at that side; a high ping (over 100 ms) is blamed on whichever player's own line to Valve's nearest server is slow, on Steam's detour servers if it is using them, or else on distance. Limits: it cannot see a bad route between two good internet lines, and the other side's numbers need them to run this mod.
+        inline const char* How_this_is_decided_a_PC_that_can_t_hold_60_FPS_comes_first_Then_the_connection_long_pauses_between_messages_from_one_side_point_at_that_side_a_high_ping_over_100_ms_is_blamed_on_whichever_player_s_own_line_to_Valve_s_nearest_server_is_slow_on_Steam_s_detour_servers_if_it_is_using_them_or_else_on_distance_Limits_it_cannot_see_a_bad_route_between_two_good_internet_lines_and_the_other_side_s_numbers_need_them_to_run_this_mod() const { return Get("How this is decided: a PC that can't hold 60 FPS comes first. Then the connection: long pauses between messages from one side point at that side; a high ping (over 100 ms) is blamed on whichever player's own line to Valve's nearest server is slow, on Steam's detour servers if it is using them, or else on distance. Limits: it cannot see a bad route between two good internet lines, and the other side's numbers need them to run this mod."); }
+
+        // Your side: your PC can't keep up with 60 FPS.
+        inline const char* Your_side_your_PC_can_t_keep_up_with_60_FPS() const { return Get("Your side: your PC can't keep up with 60 FPS."); }
+
+        // Your opponent's side: their PC can't keep up with 60 FPS.
+        inline const char* Your_opponent_s_side_their_PC_can_t_keep_up_with_60_FPS() const { return Get("Your opponent's side: their PC can't keep up with 60 FPS."); }
+
+        // %s's side: their PC can't keep up with 60 FPS.
+        inline const char* s_s_side_their_PC_can_t_keep_up_with_60_FPS() const { return Get("%s's side: their PC can't keep up with 60 FPS."); }
+
+        // close
+        inline const char* close_2() const { return Get("close"); }
+
+        // medium distance
+        inline const char* medium_distance() const { return Get("medium distance"); }
+
+        // far apart
+        inline const char* far_apart() const { return Get("far apart"); }
+
+        // Network
+        inline const char* Network() const { return Get("Network"); }
+
+        // Whether this player's PC reaches the internet over Wi-Fi or a cable, as Windows reports it for the adapter that carries the match. Wi-Fi is the most common cause of an unstable connection.
+        inline const char* Whether_this_player_s_PC_reaches_the_internet_over_Wi_Fi_or_a_cable_as_Windows_reports_it_for_the_adapter_that_carries_the_match_Wi_Fi_is_the_most_common_cause_of_an_unstable_connection() const { return Get("Whether this player's PC reaches the internet over Wi-Fi or a cable, as Windows reports it for the adapter that carries the match. Wi-Fi is the most common cause of an unstable connection."); }
+
+        // Steam's expected ping
+        inline const char* Steam_s_expected_ping() const { return Get("Steam's expected ping"); }
+
+        // What Steam's map of both players' locations says the ping between them should be. Only available when the game connects them directly.
+        inline const char* What_Steam_s_map_of_both_players_locations_says_the_ping_between_them_should_be_Only_available_when_the_game_connects_them_directly() const { return Get("What Steam's map of both players' locations says the ping between them should be. Only available when the game connects them directly."); }
+
+        // Route excess
+        inline const char* Route_excess() const { return Get("Route excess"); }
+
+        // How much this player's internet provider adds on the way to the other player's region, beyond its own line to the nearest Valve server. A clearly higher number on one side is the sign that a VPN on that side should help.
+        inline const char* How_much_this_player_s_internet_provider_adds_on_the_way_to_the_other_player_s_region_beyond_its_own_line_to_the_nearest_Valve_server_A_clearly_higher_number_on_one_side_is_the_sign_that_a_VPN_on_that_side_should_help() const { return Get("How much this player's internet provider adds on the way to the other player's region, beyond its own line to the nearest Valve server. A clearly higher number on one side is the sign that a VPN on that side should help."); }
+
+        // How this works: when the game connects you directly, each mod sends the other a rough location from Steam (never shown or saved) and the code of its nearest Valve server. From those it works out what ping your two locations should allow, how fast each line reaches the nearest server, and how much each side's internet provider adds to reach the other side's region. If the real ping is much higher than that, the side whose provider adds more should turn on a VPN such as Cloudflare WARP, which carries that side's traffic into a faster network. Limits: it needs both players on this mod version and a direct connection - if a VPN makes Steam route the connection through its own servers, the check switches off. It is an estimate, not a guarantee.
+        inline const char* How_this_works_when_the_game_connects_you_directly_each_mod_sends_the_other_a_rough_location_from_Steam_never_shown_or_saved_and_the_code_of_its_nearest_Valve_server_From_those_it_works_out_what_ping_your_two_locations_should_allow_how_fast_each_line_reaches_the_nearest_server_and_how_much_each_side_s_internet_provider_adds_to_reach_the_other_side_s_region_If_the_real_ping_is_much_higher_than_that_the_side_whose_provider_adds_more_should_turn_on_a_VPN_such_as_Cloudflare_WARP_which_carries_that_side_s_traffic_into_a_faster_network_Limits_it_needs_both_players_on_this_mod_version_and_a_direct_connection_if_a_VPN_makes_Steam_route_the_connection_through_its_own_servers_the_check_switches_off_It_is_an_estimate_not_a_guarantee() const { return Get("How this works: when the game connects you directly, each mod sends the other a rough location from Steam (never shown or saved) and the code of its nearest Valve server. From those it works out what ping your two locations should allow, how fast each line reaches the nearest server, and how much each side's internet provider adds to reach the other side's region. If the real ping is much higher than that, the side whose provider adds more should turn on a VPN such as Cloudflare WARP, which carries that side's traffic into a faster network. Limits: it needs both players on this mod version and a direct connection - if a VPN makes Steam route the connection through its own servers, the check switches off. It is an estimate, not a guarantee."); }
+
+        // wired
+        inline const char* wired_2() const { return Get("wired"); }
+
+        // Your side: your connection drops out now and then.
+        inline const char* Your_side_your_connection_drops_out_now_and_then() const { return Get("Your side: your connection drops out now and then."); }
+
+        // Your opponent's side: their connection drops out now and then.
+        inline const char* Your_opponent_s_side_their_connection_drops_out_now_and_then() const { return Get("Your opponent's side: their connection drops out now and then."); }
+
+        // %s's side: their connection drops out now and then.
+        inline const char* s_s_side_their_connection_drops_out_now_and_then() const { return Get("%s's side: their connection drops out now and then."); }
+
+        // Your side: your internet line adds most of the delay.
+        inline const char* Your_side_your_internet_line_adds_most_of_the_delay() const { return Get("Your side: your internet line adds most of the delay."); }
+
+        // Your opponent's side: their internet line adds most of the delay.
+        inline const char* Your_opponent_s_side_their_internet_line_adds_most_of_the_delay() const { return Get("Your opponent's side: their internet line adds most of the delay."); }
+
+        // %s's side: their internet line adds most of the delay.
+        inline const char* s_s_side_their_internet_line_adds_most_of_the_delay() const { return Get("%s's side: their internet line adds most of the delay."); }
+
+        // Recommendation: you should turn on your VPN (e.g. Cloudflare WARP) - your internet provider takes a long way to reach your opponent.
+        inline const char* Recommendation_you_should_turn_on_your_VPN_e_g_Cloudflare_WARP_your_internet_provider_takes_a_long_way_to_reach_your_opponent() const { return Get("Recommendation: you should turn on your VPN (e.g. Cloudflare WARP) - your internet provider takes a long way to reach your opponent."); }
+
+        // Recommendation: your opponent should turn on their VPN (e.g. Cloudflare WARP) - their internet provider takes a long way to reach you.
+        inline const char* Recommendation_your_opponent_should_turn_on_their_VPN_e_g_Cloudflare_WARP_their_internet_provider_takes_a_long_way_to_reach_you() const { return Get("Recommendation: your opponent should turn on their VPN (e.g. Cloudflare WARP) - their internet provider takes a long way to reach you."); }
+
+        // Recommendation: %s should turn on their VPN (e.g. Cloudflare WARP) - their internet provider takes a long way to reach the other player.
+        inline const char* Recommendation_s_should_turn_on_their_VPN_e_g_Cloudflare_WARP_their_internet_provider_takes_a_long_way_to_reach_the_other_player() const { return Get("Recommendation: %s should turn on their VPN (e.g. Cloudflare WARP) - their internet provider takes a long way to reach the other player."); }
+
+        // Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - start with you, and if it doesn't help, your opponent.
+        inline const char* Recommendation_either_of_you_could_try_a_VPN_e_g_Cloudflare_WARP_start_with_you_and_if_it_doesn_t_help_your_opponent() const { return Get("Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - start with you, and if it doesn't help, your opponent."); }
+
+        // Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - start with your opponent, and if it doesn't help, you.
+        inline const char* Recommendation_either_of_you_could_try_a_VPN_e_g_Cloudflare_WARP_start_with_your_opponent_and_if_it_doesn_t_help_you() const { return Get("Recommendation: either of you could try a VPN (e.g. Cloudflare WARP) - start with your opponent, and if it doesn't help, you."); }
+
+        // Recommendation: either player could try a VPN (e.g. Cloudflare WARP) - start with %s.
+        inline const char* Recommendation_either_player_could_try_a_VPN_e_g_Cloudflare_WARP_start_with_s() const { return Get("Recommendation: either player could try a VPN (e.g. Cloudflare WARP) - start with %s."); }
+
+        // Recommendation: your own line is slow even to Valve's nearest server - a cable or a better connection will help more than a VPN.
+        inline const char* Recommendation_your_own_line_is_slow_even_to_Valve_s_nearest_server_a_cable_or_a_better_connection_will_help_more_than_a_VPN() const { return Get("Recommendation: your own line is slow even to Valve's nearest server - a cable or a better connection will help more than a VPN."); }
+
+        // Recommendation: your opponent's line is slow even to Valve's nearest server - a cable or a better connection will help them more than a VPN.
+        inline const char* Recommendation_your_opponent_s_line_is_slow_even_to_Valve_s_nearest_server_a_cable_or_a_better_connection_will_help_them_more_than_a_VPN() const { return Get("Recommendation: your opponent's line is slow even to Valve's nearest server - a cable or a better connection will help them more than a VPN."); }
+
+        // Recommendation: %s's line is slow even to Valve's nearest server - a cable or a better connection will help more than a VPN.
+        inline const char* Recommendation_s_s_line_is_slow_even_to_Valve_s_nearest_server_a_cable_or_a_better_connection_will_help_more_than_a_VPN() const { return Get("Recommendation: %s's line is slow even to Valve's nearest server - a cable or a better connection will help more than a VPN."); }
+
+        // measuring...
+        inline const char* measuring_2() const { return Get("measuring..."); }
+
+        // Collecting the first numbers; this takes a few seconds.
+        inline const char* Collecting_the_first_numbers_this_takes_a_few_seconds() const { return Get("Collecting the first numbers; this takes a few seconds."); }
+
+        // no rollbacks yet
+        inline const char* no_rollbacks_yet() const { return Get("no rollbacks yet"); }
+
+        // No rollbacks have happened this match - that is good news: inputs are arriving in time. This fills in after the first rollback.
+        inline const char* No_rollbacks_have_happened_this_match_that_is_good_news_inputs_are_arriving_in_time_This_fills_in_after_the_first_rollback() const { return Get("No rollbacks have happened this match - that is good news: inputs are arriving in time. This fills in after the first rollback."); }
+
+        // The game measures the connection about once a second; the first numbers arrive shortly after the match starts.
+        inline const char* The_game_measures_the_connection_about_once_a_second_the_first_numbers_arrive_shortly_after_the_match_starts() const { return Get("The game measures the connection about once a second; the first numbers arrive shortly after the match starts."); }
+
+        // Steam is still measuring the ping to its servers; it starts when you enter online mode and takes a few seconds.
+        inline const char* Steam_is_still_measuring_the_ping_to_its_servers_it_starts_when_you_enter_online_mode_and_takes_a_few_seconds() const { return Get("Steam is still measuring the ping to its servers; it starts when you enter online mode and takes a few seconds."); }
+
+        // n/a (relayed)
+        inline const char* n_a_relayed() const { return Get("n/a (relayed)"); }
+
+        // Steam routes this connection through its own servers, so the two locations are not exchanged and this cannot be worked out.
+        inline const char* Steam_routes_this_connection_through_its_own_servers_so_the_two_locations_are_not_exchanged_and_this_cannot_be_worked_out() const { return Get("Steam routes this connection through its own servers, so the two locations are not exchanged and this cannot be worked out."); }
+
+        // waiting for opponent
+        inline const char* waiting_for_opponent_2() const { return Get("waiting for opponent"); }
+
+        // Needs the other player's rough location from Steam; it is exchanged while either of you has this window open and the connection is direct.
+        inline const char* Needs_the_other_player_s_rough_location_from_Steam_it_is_exchanged_while_either_of_you_has_this_window_open_and_the_connection_is_direct() const { return Get("Needs the other player's rough location from Steam; it is exchanged while either of you has this window open and the connection is direct."); }
+
+        // Needs the code of the other player's nearest Valve server; it is exchanged while either of you has this window open and the connection is direct.
+        inline const char* Needs_the_code_of_the_other_player_s_nearest_Valve_server_it_is_exchanged_while_either_of_you_has_this_window_open_and_the_connection_is_direct() const { return Get("Needs the code of the other player's nearest Valve server; it is exchanged while either of you has this window open and the connection is direct."); }
+
+        // Show PC & connection stats
+        inline const char* Show_PC_connection_stats() const { return Get("Show PC & connection stats"); }
+
+        // Opens the PC & connection stats window (also Ctrl+F2): how fast each PC runs the game, the ping, and who is causing any lag - for players and spectators. The other side's numbers need them to run this mod too.
+        inline const char* Opens_the_PC_connection_stats_window_also_Ctrl_F2_how_fast_each_PC_runs_the_game_the_ping_and_who_is_causing_any_lag_for_players_and_spectators_The_other_side_s_numbers_need_them_to_run_this_mod_too() const { return Get("Opens the PC & connection stats window (also Ctrl+F2): how fast each PC runs the game, the ping, and who is causing any lag - for players and spectators. The other side's numbers need them to run this mod too."); }
+
+        // PC & connection stats
+        inline const char* PC_connection_stats() const { return Get("PC & connection stats"); }
+
+        // Shown here so you can place it. During online matches it shows this player's state.
+        inline const char* Shown_here_so_you_can_place_it_During_online_matches_it_shows_this_player_s_state() const { return Get("Shown here so you can place it. During online matches it shows this player's state."); }
+
+        // This player does not run the mod, so their numbers are unknown.
+        inline const char* This_player_does_not_run_the_mod_so_their_numbers_are_unknown() const { return Get("This player does not run the mod, so their numbers are unknown."); }
+
+        // This player runs an older mod version that does not share these numbers.
+        inline const char* This_player_runs_an_older_mod_version_that_does_not_share_these_numbers() const { return Get("This player runs an older mod version that does not share these numbers."); }
+
+        // This player's mod is not sending its numbers.
+        inline const char* This_player_s_mod_is_not_sending_its_numbers() const { return Get("This player's mod is not sending its numbers."); }
+
+        // No opponent found yet.
+        inline const char* No_opponent_found_yet() const { return Get("No opponent found yet."); }
+
+        // Waiting for numbers...
+        inline const char* Waiting_for_numbers() const { return Get("Waiting for numbers..."); }
+
+        // %.0f%% capacity, %.0f FPS
+        inline const char* _0f_capacity_0f_FPS() const { return Get("%.0f%% capacity, %.0f FPS"); }
+
+        // Struggling
+        inline const char* Struggling() const { return Get("Struggling"); }
+
+        // This PC can't hold 60 FPS, so the match slows down for both players.
+        inline const char* This_PC_can_t_hold_60_FPS_so_the_match_slows_down_for_both_players() const { return Get("This PC can't hold 60 FPS, so the match slows down for both players."); }
+
+        // Borderline
+        inline const char* Borderline() const { return Get("Borderline"); }
+
+        // Keeps up, with little room to spare.
+        inline const char* Keeps_up_with_little_room_to_spare() const { return Get("Keeps up, with little room to spare."); }
+
+        // Runs the game with room to spare.
+        inline const char* Runs_the_game_with_room_to_spare() const { return Get("Runs the game with room to spare."); }
+
+        // Checking
+        inline const char* Checking_2() const { return Get("Checking"); }
+
+        // Give it a few seconds of play.
+        inline const char* Give_it_a_few_seconds_of_play() const { return Get("Give it a few seconds of play."); }
+
+        // Ping %u ms, jitter %u ms
+        inline const char* Ping_u_ms_jitter_u_ms() const { return Get("Ping %u ms, jitter %u ms"); }
+
+        // , longest gap in their packets %u ms
+        inline const char* longest_gap_in_their_packets_u_ms() const { return Get(", longest gap in their packets %u ms"); }
+
+        // , nearest Valve server %u ms
+        inline const char* nearest_Valve_server_u_ms() const { return Get(", nearest Valve server %u ms"); }
+
+        // Packets arrive steadily.
+        inline const char* Packets_arrive_steadily() const { return Get("Packets arrive steadily."); }
+
+        // High ping to the nearest Valve server: this side's line adds delay.
+        inline const char* High_ping_to_the_nearest_Valve_server_this_side_s_line_adds_delay() const { return Get("High ping to the nearest Valve server: this side's line adds delay."); }
+
+        // Packets arrive with long gaps: this side causes stutter and rollbacks.
+        inline const char* Packets_arrive_with_long_gaps_this_side_causes_stutter_and_rollbacks() const { return Get("Packets arrive with long gaps: this side causes stutter and rollbacks."); }
+
+        // Needs the other player's numbers too.
+        inline const char* Needs_the_other_player_s_numbers_too() const { return Get("Needs the other player's numbers too."); }
+
+        // PC State
+        inline const char* PC_State() const { return Get("PC State"); }
+
+        // Connection State
+        inline const char* Connection_State() const { return Get("Connection State"); }
+
+        // (no update for a few seconds)
+        inline const char* no_update_for_a_few_seconds() const { return Get("(no update for a few seconds)"); }
+
+        // Positions are locked (PC & connection stats window, Ctrl+F2).
+        inline const char* Positions_are_locked_PC_connection_stats_window_Ctrl_F2() const { return Get("Positions are locked (PC & connection stats window, Ctrl+F2)."); }
+
+        // Drag to move, drag the corner to resize all four. Ctrl+F2 opens the full stats.
+        inline const char* Drag_to_move_drag_the_corner_to_resize_all_four_Ctrl_F2_opens_the_full_stats() const { return Get("Drag to move, drag the corner to resize all four. Ctrl+F2 opens the full stats."); }
+
+        // Show connection icons on screen
+        inline const char* Show_connection_icons_on_screen() const { return Get("Show connection icons on screen"); }
+
+        // During online matches, a small PC icon and a connection icon (Wi-Fi or cable) for each player stay on screen: green is fine, orange is borderline, red is the cause of lag, grey is unknown, a question mark is a player without the mod. Hover one for its state. While the mod menu (F1) is open they show anywhere: drag one to move it, drag its corner to resize all four.
+        inline const char* During_online_matches_a_small_PC_icon_and_a_connection_icon_Wi_Fi_or_cable_for_each_player_stay_on_screen_green_is_fine_orange_is_borderline_red_is_the_cause_of_lag_grey_is_unknown_a_question_mark_is_a_player_without_the_mod_Hover_one_for_its_state_While_the_mod_menu_F1_is_open_they_show_anywhere_drag_one_to_move_it_drag_its_corner_to_resize_all_four() const { return Get("During online matches, a small PC icon and a connection icon (Wi-Fi or cable) for each player stay on screen: green is fine, orange is borderline, red is the cause of lag, grey is unknown, a question mark is a player without the mod. Hover one for its state. While the mod menu (F1) is open they show anywhere: drag one to move it, drag its corner to resize all four."); }
+
+        // Lock positions
+        inline const char* Lock_positions() const { return Get("Lock positions"); }
+
+        // Reset size
+        inline const char* Reset_size() const { return Get("Reset size"); }
+
+        // Clear cache...
+        inline const char* Clear_cache() const { return Get("Clear cache..."); }
+
+        // Free up space: delete old logs, crash reports, update backups and other leftovers from the game folder.
+        inline const char* Free_up_space_delete_old_logs_crash_reports_update_backups_and_other_leftovers_from_the_game_folder() const { return Get("Free up space: delete old logs, crash reports, update backups and other leftovers from the game folder."); }
+
+        // Uninstall...
+        inline const char* Uninstall() const { return Get("Uninstall..."); }
+
+        // Remove the mod from this game folder.
+        inline const char* Remove_the_mod_from_this_game_folder() const { return Get("Remove the mod from this game folder."); }
+
+        // Clear cache
+        inline const char* Clear_cache_2() const { return Get("Clear cache"); }
+
+        // Deletes leftovers the mod and the game pile up in the game folder. Your settings, palettes, music, recordings, saves and replays are never touched. Deleted files do not go to the Recycle Bin.
+        inline const char* Deletes_leftovers_the_mod_and_the_game_pile_up_in_the_game_folder_Your_settings_palettes_music_recordings_saves_and_replays_are_never_touched_Deleted_files_do_not_go_to_the_Recycle_Bin() const { return Get("Deletes leftovers the mod and the game pile up in the game folder. Your settings, palettes, music, recordings, saves and replays are never touched. Deleted files do not go to the Recycle Bin."); }
+
+        // Looking through the game folder...
+        inline const char* Looking_through_the_game_folder() const { return Get("Looking through the game folder..."); }
+
+        // Select all
+        inline const char* Select_all() const { return Get("Select all"); }
+
+        // nothing to clear
+        inline const char* nothing_to_clear() const { return Get("nothing to clear"); }
+
+        // file
+        inline const char* file() const { return Get("file"); }
+
+        // files
+        inline const char* files() const { return Get("files"); }
+
+        // Done: deleted
+        inline const char* Done_deleted() const { return Get("Done: deleted"); }
+
+        // freed.
+        inline const char* freed() const { return Get("freed."); }
+
+        // in use by the game right now were left; they can be cleared after a restart.
+        inline const char* in_use_by_the_game_right_now_were_left_they_can_be_cleared_after_a_restart() const { return Get("in use by the game right now were left; they can be cleared after a restart."); }
+
+        // could not be deleted; see BBCF_IM\DEBUG.txt.
+        inline const char* could_not_be_deleted_see_BBCF_IM_DEBUG_txt() const { return Get("could not be deleted; see BBCF_IM\\DEBUG.txt."); }
+
+        // Working...
+        inline const char* Working() const { return Get("Working..."); }
+
+        // Permanently delete
+        inline const char* Permanently_delete() const { return Get("Permanently delete"); }
+
+        // Yes, delete
+        inline const char* Yes_delete() const { return Get("Yes, delete"); }
+
+        // No
+        inline const char* No() const { return Get("No"); }
+
+        // Delete selected
+        inline const char* Delete_selected() const { return Get("Delete selected"); }
+
+        // Uninstall BBCF Improvement Mod
+        inline const char* Uninstall_BBCF_Improvement_Mod() const { return Get("Uninstall BBCF Improvement Mod"); }
+
+        // Removes the mod from this game folder and restarts the game without it. The game itself, your save data and your replays are not touched.
+        inline const char* Removes_the_mod_from_this_game_folder_and_restarts_the_game_without_it_The_game_itself_your_save_data_and_your_replays_are_not_touched() const { return Get("Removes the mod from this game folder and restarts the game without it. The game itself, your save data and your replays are not touched."); }
+
+        // Keep my settings, palettes, music and recordings
+        inline const char* Keep_my_settings_palettes_music_and_recordings() const { return Get("Keep my settings, palettes, music and recordings"); }
+
+        // They stay in the game folder (settings.ini, palettes.ini and the BBCF_IM folder), so installing the mod again later picks them up. Untick to remove everything the mod ever made, including custom songs it converted into data\Sound\BGM.
+        inline const char* They_stay_in_the_game_folder_settings_ini_palettes_ini_and_the_BBCF_IM_folder_so_installing_the_mod_again_later_picks_them_up_Untick_to_remove_everything_the_mod_ever_made_including_custom_songs_it_converted_into_data_Sound_BGM() const { return Get("They stay in the game folder (settings.ini, palettes.ini and the BBCF_IM folder), so installing the mod again later picks them up. Untick to remove everything the mod ever made, including custom songs it converted into data\\Sound\\BGM."); }
+
+        // What gets removed:
+        inline const char* What_gets_removed() const { return Get("What gets removed:"); }
+
+        // The mod itself (dinput8.dll), its updater, readme and old version backups.
+        inline const char* The_mod_itself_dinput8_dll_its_updater_readme_and_old_version_backups() const { return Get("The mod itself (dinput8.dll), its updater, readme and old version backups."); }
+
+        // 4 GB mode's copy of the game (BBCF_IM_4GB.exe) and the Windows and NVIDIA settings it copied from BBCF.exe.
+        inline const char* _4_GB_mode_s_copy_of_the_game_BBCF_IM_4GB_exe_and_the_Windows_and_NVIDIA_settings_it_copied_from_BBCF_exe() const { return Get("4 GB mode's copy of the game (BBCF_IM_4GB.exe) and the Windows and NVIDIA settings it copied from BBCF.exe."); }
+
+        // Logs, crash reports and caches.
+        inline const char* Logs_crash_reports_and_caches() const { return Get("Logs, crash reports and caches."); }
+
+        // Your settings, palettes, music, recordings, rank history and every other file in BBCF_IM.
+        inline const char* Your_settings_palettes_music_recordings_rank_history_and_every_other_file_in_BBCF_IM() const { return Get("Your settings, palettes, music, recordings, rank history and every other file in BBCF_IM."); }
+
+        // Windows may ask for administrator permission once, to remove the firewall rules 4 GB mode added.
+        inline const char* Windows_may_ask_for_administrator_permission_once_to_remove_the_firewall_rules_4_GB_mode_added() const { return Get("Windows may ask for administrator permission once, to remove the firewall rules 4 GB mode added."); }
+
+        // Uninstall and restart the game
+        inline const char* Uninstall_and_restart_the_game() const { return Get("Uninstall and restart the game"); }
+
+        // The uninstaller is missing from this build of the mod.
+        inline const char* The_uninstaller_is_missing_from_this_build_of_the_mod() const { return Get("The uninstaller is missing from this build of the mod."); }
+
+        // Could not find the Windows temp folder.
+        inline const char* Could_not_find_the_Windows_temp_folder() const { return Get("Could not find the Windows temp folder."); }
+
+        // Could not write the uninstaller to the temp folder.
+        inline const char* Could_not_write_the_uninstaller_to_the_temp_folder() const { return Get("Could not write the uninstaller to the temp folder."); }
+
+        // Could not start the uninstaller (Windows error %lu).
+        inline const char* Could_not_start_the_uninstaller_Windows_error_lu() const { return Get("Could not start the uninstaller (Windows error %lu)."); }
+
+        // Old debug logs
+        inline const char* Old_debug_logs() const { return Get("Old debug logs"); }
+
+        // Diagnostic logs
+        inline const char* Diagnostic_logs() const { return Get("Diagnostic logs"); }
+
+        // Crash reports
+        inline const char* Crash_reports() const { return Get("Crash reports"); }
+
+        // Settings and palette backups
+        inline const char* Settings_and_palette_backups() const { return Get("Settings and palette backups"); }
+
+        // Old mod versions and update downloads
+        inline const char* Old_mod_versions_and_update_downloads() const { return Get("Old mod versions and update downloads"); }
+
+        // Save backups from older mod versions
+        inline const char* Save_backups_from_older_mod_versions() const { return Get("Save backups from older mod versions"); }
+
+        // Broken leftover files
+        inline const char* Broken_leftover_files() const { return Get("Broken leftover files"); }
+
+        // Caches
+        inline const char* Caches() const { return Get("Caches"); }
+
+        // Developer test data
+        inline const char* Developer_test_data() const { return Get("Developer test data"); }
+
+        // Logs from previous sessions (BBCF_IM\DebugHistory). The log of the session you are playing now is kept.
+        inline const char* Logs_from_previous_sessions_BBCF_IM_DebugHistory_The_log_of_the_session_you_are_playing_now_is_kept() const { return Get("Logs from previous sessions (BBCF_IM\\DebugHistory). The log of the session you are playing now is kept."); }
+
+        // Extra logs the mod writes when something goes wrong online or the game stutters (D-Code incidents, frame stalls, 4 GB mode). Only useful when sending a bug report.
+        inline const char* Extra_logs_the_mod_writes_when_something_goes_wrong_online_or_the_game_stutters_D_Code_incidents_frame_stalls_4_GB_mode_Only_useful_when_sending_a_bug_report() const { return Get("Extra logs the mod writes when something goes wrong online or the game stutters (D-Code incidents, frame stalls, 4 GB mode). Only useful when sending a bug report."); }
+
+        // Crash dumps from the mod (BBCF_IM\CrashReports) and from the game itself (bbcf_*_crash_*.mdmp, assert.txt in the game folder). Only useful when sending a bug report.
+        inline const char* Crash_dumps_from_the_mod_BBCF_IM_CrashReports_and_from_the_game_itself_bbcf_crash_mdmp_assert_txt_in_the_game_folder_Only_useful_when_sending_a_bug_report() const { return Get("Crash dumps from the mod (BBCF_IM\\CrashReports) and from the game itself (bbcf_*_crash_*.mdmp, assert.txt in the game folder). Only useful when sending a bug report."); }
+
+        // The copies of settings.ini and palettes.ini the updater makes before each update (*.bak-before-*). Your current settings and palettes are not touched.
+        inline const char* The_copies_of_settings_ini_and_palettes_ini_the_updater_makes_before_each_update_bak_before_Your_current_settings_and_palettes_are_not_touched() const { return Get("The copies of settings.ini and palettes.ini the updater makes before each update (*.bak-before-*). Your current settings and palettes are not touched."); }
+
+        // Every previous mod version the updater backed up, and the update zips it downloaded. Nothing uses them after the update.
+        inline const char* Every_previous_mod_version_the_updater_backed_up_and_the_update_zips_it_downloaded_Nothing_uses_them_after_the_update() const { return Get("Every previous mod version the updater backed up, and the update zips it downloaded. Nothing uses them after the update."); }
+
+        // Copies of your save data taken before older mod versions first ran. The copy for this version, and any restore you have scheduled, are kept; older ones can no longer be restored from the Online page.
+        inline const char* Copies_of_your_save_data_taken_before_older_mod_versions_first_ran_The_copy_for_this_version_and_any_restore_you_have_scheduled_are_kept_older_ones_can_no_longer_be_restored_from_the_Online_page() const { return Get("Copies of your save data taken before older mod versions first ran. The copy for this version, and any restore you have scheduled, are kept; older ones can no longer be restored from the Online page."); }
+
+        // Half-written .tmp files left behind when the game closed in the middle of saving something.
+        inline const char* Half_written_tmp_files_left_behind_when_the_game_closed_in_the_middle_of_saving_something() const { return Get("Half-written .tmp files left behind when the game closed in the middle of saving something."); }
+
+        // Files the mod rebuilds by itself. The next launch takes a second or two longer while they are rebuilt.
+        inline const char* Files_the_mod_rebuilds_by_itself_The_next_launch_takes_a_second_or_two_longer_while_they_are_rebuilt() const { return Get("Files the mod rebuilds by itself. The next launch takes a second or two longer while they are rebuilt."); }
+
+        // Test dumps and debug symbols from mod development. Players normally have none of these.
+        inline const char* Test_dumps_and_debug_symbols_from_mod_development_Players_normally_have_none_of_these() const { return Get("Test dumps and debug symbols from mod development. Players normally have none of these."); }
 };
 
 

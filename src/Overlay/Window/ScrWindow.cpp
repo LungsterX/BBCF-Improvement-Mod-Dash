@@ -1001,45 +1001,98 @@ void ScrWindow::TickTrainingResetSwap() {
     // Driven from EndScene (every rendered frame - the battle-frame-counter hook goes
     // idle during the reset limbo). EndScene also fires before the game resolves
     // g_gameVals' pointers (null until then), hence the guards.
-    if (!g_gameVals.pGameMode || !g_gameVals.pFrameCount) {
+    if (!g_gameVals.pGameMode || !g_gameVals.pGameState || !g_gameVals.pFrameCount) {
         return;
     }
 
-    if (*g_gameVals.pGameMode != GameMode_Training) {
+    // In a training match only. gameMode stays Training on its character select, where the
+    // timer below can read 5 with no characters built: the swap then wrote through a player
+    // pointer that did not exist yet (Scumplank 2026-10-16, crash entering training with the
+    // always-swap toggle left on).
+    if (*g_gameVals.pGameMode != GameMode_Training || *g_gameVals.pGameState != GameState_InMatch) {
         return;
     }
+
+    // *pFrameCount is not a battle frame counter. The GetFrameCounter hook sits in
+    // FUN_004D2400, the tick of the game's one BG_EffectMikadoTokitome (vtable 0x947168) -
+    // Izanami's time-stop background effect - and the "frame count" is that effect's
+    // phase timer at +0x0C, with its phase at +0x08 (FUN_004D2350/2370/23E0/2400):
+    //   5 = stopped     set with timer 0 by StopTimestopEffect (0x58F4D0), and by
+    //                   FUN_005DA5C0 on every round start / training reset
+    //   2 -> 3 = active set by TimestopEffect (0x58F610), timer 0, 2 becomes 3 next tick
+    //   4 = fading out  set from 3 by EndTimestopEffect (0x58F390), timer 0
+    //   1 = faded       set by the effect's own update once the fade-out finishes, timer 0
+    //                   (seen in-game ~14 ticks after 4; it stays 1 until the next reset)
+    // The timer runs every battle tick and is zeroed at every reset, which is why it works as
+    // "frames since reset" - until Izanami stops time. Her time-stop supers restart it, and
+    // when it reached 5 again the swap below teleported both characters mid-super.
+    // So a drop only counts as a reset when the phase says so: only a reset lands in 5, so a
+    // drop into any other phase is the effect starting, ending or finishing its fade, and a
+    // drop into 5 out of an active time stop is her
+    // StopTimestopEffect (Astral, Burst DD, other DD), unless a reset was pressed.
+    const int phase = reinterpret_cast<const int*>(g_gameVals.pFrameCount)[-1];
 
     static int last_frame_count = -1;
+    static int last_phase = -1;
     static ULONGLONG armed_at_ms = 0;
     static bool armed_swap = false;
+    static bool last_drop_was_timestop = false;
 
     int current_frame_count = *g_gameVals.pFrameCount;
 
+    // EndScene can run more than once per game tick (seen in a 4 GB mode session, two calls
+    // ~12 ms apart on the same tick), so nothing here may assume one call per tick. The press
+    // edge stays set for the whole tick, and the old code re-armed on every call: the first
+    // call consumed the hook's verdict, the second found none and overwrote armed_swap with
+    // false, so Up+reset never toggled.
     if (PollTrainingResetPressed()) {
         armed_at_ms = GetTickCount64();
-        // The direction was read by the TrainingResetDirection hook inside the game's own
-        // reset step this frame, with the game's own controller read; this is its verdict.
-        // Without the hook (controller gate off) there is no trustworthy direction, so no
-        // swap - the game then does exactly what it always did.
-        ResetLabDecision decision;
-        armed_swap = ConsumeLastResetPressDecision(&decision) && decision.swapSides;
+    }
+    // The direction was read by the TrainingResetDirection hook inside the game's own reset
+    // step, with the game's own controller read; this is its verdict. It is taken whenever
+    // the hook left one, which only happens on a reset press the game accepted, so it does
+    // not depend on this call landing on the press edge. Without the hook (controller gate
+    // off) there is no trustworthy direction, so no swap - the game then does exactly what
+    // it always did.
+    ResetLabDecision decision;
+    if (ConsumeLastResetPressDecision(&decision)) {
+        armed_at_ms = GetTickCount64();
+        armed_swap = decision.swapSides;
     }
 
     if (last_frame_count != -1 && current_frame_count < last_frame_count) {
-        // The reset actually executed. Honor the direction captured at press time.
         constexpr ULONGLONG kArmWindowMs = 3000;
-        if (armed_at_ms != 0 && GetTickCount64() - armed_at_ms <= kArmWindowMs && armed_swap) {
-            s_swapCoordsToggle = !s_swapCoordsToggle;
-            LOG(1, "[ResetSwap] swap-direction+reset detected - always-swap-coordinates toggled %s\n",
-                s_swapCoordsToggle ? "ON" : "OFF");
+        const bool reset_pressed = armed_at_ms != 0 && GetTickCount64() - armed_at_ms <= kArmWindowMs;
+        const bool timestop_phase = phase != 5;
+        const bool timestop_cancelled = phase == 5 && (last_phase == 2 || last_phase == 3) && !reset_pressed;
+        last_drop_was_timestop = timestop_phase || timestop_cancelled;
+
+        if (last_drop_was_timestop) {
+            LOG(1, "[ResetSwap] frame counter %d -> %d is the time-stop effect (phase %d -> %d), not a reset\n",
+                last_frame_count, current_frame_count, last_phase, phase);
         }
-        armed_at_ms = 0;
-        armed_swap = false;
+        else {
+            // The reset actually executed. Honor the direction captured at press time.
+            if (reset_pressed && armed_swap) {
+                s_swapCoordsToggle = !s_swapCoordsToggle;
+                LOG(1, "[ResetSwap] swap-direction+reset detected - always-swap-coordinates toggled %s\n",
+                    s_swapCoordsToggle ? "ON" : "OFF");
+            }
+            armed_at_ms = 0;
+            armed_swap = false;
+        }
     }
 
+    const int previous_frame_count = last_frame_count;
     last_frame_count = current_frame_count;
+    last_phase = phase;
 
-    if (s_swapCoordsToggle && current_frame_count == 5) {
+    // Once per reset: when the timer reaches 5, not on every call that sees it there. Two
+    // calls on the tick where it read 5 swapped twice, which put both characters back.
+    const bool reached_swap_frame = current_frame_count >= 5
+        && previous_frame_count >= 0 && previous_frame_count < 5;
+    if (s_swapCoordsToggle && reached_swap_frame && !last_drop_was_timestop) {
+        LOG(1, "[ResetSwap] swapping sides after reset\n");
         ScrWindow::swap_character_coordinates();
     }
 }
@@ -1047,6 +1100,9 @@ void ScrWindow::TickTrainingResetSwap() {
 void ScrWindow::swap_character_coordinates() {
     CharData* p1 = g_interfaces.player1.GetData();
     CharData* p2 = g_interfaces.player2.GetData();
+    if (p1 == nullptr || p2 == nullptr) {
+        return;
+    }
     auto posx1 = p1->position_x;
     auto posy1 = p1->position_y;
     p1->facingLeft = !p1->facingLeft;
@@ -1055,6 +1111,14 @@ void ScrWindow::swap_character_coordinates() {
     p2->position_x = posx1;
     p2->position_y = posy1;
     p2->facingLeft = !p2->facingLeft;
+    // +0x2260 is the input side: which input buffer the commands are read from, and what
+    // every state change copies back into facingLeft (FUN_005CF1E0). The game's own reset
+    // writes both to the same value (FUN_005C7CD0); flipping only facingLeft left the input
+    // side stale until a character's script re-evaluated it, so a dummy that never had to
+    // would turn back on its next state change - e.g. when Izanami's time stop ends and
+    // TimeStopFinish hits it next to her - and the push sent them through each other.
+    p1->facingLeft2 = p1->facingLeft;
+    p2->facingLeft2 = p2->facingLeft;
 }
 bool find_substring_in_vector(std::vector<std::string> string_vector, std::string substr) {
     for (auto& str : string_vector) {
@@ -1819,6 +1883,16 @@ void ScrWindow::DrawLocalReplaysBody() {
 
 
             if (view_type == 2) { // db controls
+                // One toggle: on = list and downloads come from the Dash Button database (matches where both
+                // players used the Dash Button); off = the usual community database. Loading a Dash Button
+                // replay turns on the Dash Button toggle in F2 > Dash Button.
+                if (ImGui::CheckboxWrapped("Dash Button##replay_db_source", &Settings::settingsIni.replayDbUseDash)) {
+                    Settings::changeSetting("ReplayDbUseDash", Settings::settingsIni.replayDbUseDash ? "1" : "0");
+                    page = 0;
+                }
+                ImGui::SameLine();
+                ImGui::ShowHelpMarker("On: replays of matches where both players used the Dash Button (our own database). Off: the usual replay database. After changing it, press Load to fill the list again.");
+
                 if (ImGui::BeginCombo("character1##replay_db_character", character1 == -1 ? "<any>" : getCharacterNameByIndexA(character1).c_str())) {
 
                     if (ImGui::Selectable("<any>", character1 == -1)) character1 = -1;

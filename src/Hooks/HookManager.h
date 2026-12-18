@@ -37,6 +37,12 @@ public:
 	static JMPBACKADDR RegisterHook(const char* label, const char* pattern, const char* mask, const int len);
 	static int GetOriginalBytes(const char* label, int startIndex, int bytesToReturn);
 	static int GetBytesFromAddr(const char* label, int startIndex, int bytesToReturn);
+	// Overwrites byteLength bytes at (game module base + rva) with newBytes. Unlike the
+	// signature-scanning hooks above, this addresses the game's own code directly by its
+	// fixed offset from the module base, for small always-on-or-off byte patches (see
+	// Hooks/Patches.cpp) rather than a call-out to mod code. Returns 1 on success, 0 if the
+	// module handle couldn't be resolved or the memory protection change failed.
+	static int OverWriteBytesAtRVA(const DWORD rva, const char* newBytes, const int byteLength);
 	static int OverWriteBytes(void* startAddress, void* endAddress, const char* pattern, const char* mask, const char* newBytes);
 	// Writes one [HookScan] line summarising every signature scan so far: how many were
 	// resolved from the cached-address file, how many needed a scan, how long it all took and

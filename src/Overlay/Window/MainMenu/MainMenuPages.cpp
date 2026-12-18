@@ -13,6 +13,7 @@ namespace MainMenu
 		case Page_Replays:      DrawReplaysPage(ctx); break;
 		case Page_LookAndSound: DrawLookAndSoundPage(ctx); break;
 		case Page_Controllers:  DrawControllersPage(ctx); break;
+		case Page_Patches:      DrawPatchesPage(ctx); break;
 		default: break;
 		}
 	}

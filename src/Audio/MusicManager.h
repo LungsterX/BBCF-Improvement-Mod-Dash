@@ -8,6 +8,7 @@
 #include <atomic>
 #include <mutex>
 #include "CustomMusicConverter.h"
+#include "MusicPackage.h"
 
 struct MusicTrack {
     int id;
@@ -67,7 +68,13 @@ public:
     // Returns false when the track could not be started at all (no such filename, or the
     // .pac behind it is missing/unreadable). Rotation uses that to move past a track it
     // cannot play instead of asking for it again forever.
-    bool PlayTrack(int trackId, bool force = false);
+    // `reason` names the caller in DEBUG.txt (user pick, rotation, queued match track...),
+    // so a report can tell what changed the music and why without asking.
+    bool PlayTrack(int trackId, bool force = false, const char* reason = "other");
+
+    // One line of Jukebox state for DEBUG.txt: on/off, rotation, match-start choices, the
+    // track playing and what kind it is, and how many replacements are active.
+    std::string DescribeForDiagnostics() const;
 
     // Play an arbitrary .pac for auditioning, given a path relative to data/Sound/BGM/
     // (without the .pac extension) and the cue name inside it. Used by the replacement
@@ -148,6 +155,35 @@ public:
     void SavePreferences();
     void LoadPreferences();
     void ResetPreferences();
+
+    // ---- Playlists (*.bbcfim-playlist) ----------------------------------------------
+    // A playlist is the Jukebox as it is set up now, in one file: which tracks are ticked,
+    // the rotation settings, and every custom song with its volume - the songs themselves
+    // included, so it works on another PC. Loading one swaps all of that in: tracks it
+    // does not mention are unticked, its custom songs are copied into the custom folder
+    // (once; loading it again reuses them) and nothing else there is deleted.
+    // The music replacement setup travels with it too - every replacement song, what it
+    // replaces, its volume and whether it is on - and loading the playlist puts exactly that
+    // setup back, so the file is the whole of your music on any PC.
+    bool ExportPlaylist(const std::string& path);
+    bool ImportPlaylist(const std::string& path);
+    bool IsPlaylistBusy() const { return m_playlistExport.valid() || m_playlistImport.valid() || m_playlistWaitingForSongs; }
+    // The outcome of the last save/load, once.
+    bool ConsumePlaylistMessage(std::string& message, bool& ok);
+    // Playlists saved or loaded before, newest first, for swapping between them quickly.
+    const std::vector<std::string>& GetRecentPlaylists() const { return m_recentPlaylists; }
+    void ForgetRecentPlaylist(const std::string& path);
+    // Finishes background saves/loads. Called from the game tick and the Jukebox draw.
+    void PollPlaylistJobs();
+    // Where a playlist save or load has got, for a progress bar. A load goes through
+    // unpacking, then converting its custom songs and its music replacements.
+    struct PlaylistProgress {
+        enum Stage { None, Saving, Unpacking, CustomSongs, Replacements } stage = None;
+        int done = 0;
+        int total = 0;
+        float fraction = 0.0f;
+    };
+    PlaylistProgress GetPlaylistProgress() const;
 
     // Dynamic track id ranges. Custom Jukebox songs and BGM replacements both appear in
     // the track list, and both need ids that can never collide with a native one or be
@@ -279,8 +315,13 @@ private:
     // the rematch override has always covered, plus Training. Story and Arcade are left
     // alone on purpose - their BGM is part of a scripted scene, not a match's song.
     bool IsTrackOverrideMode() const;
+    // "game", "custom" (Jukebox import) or "replacement" (BBCFIM_Music/), for the logs.
+    const char* TrackKind(int trackId, const char* bgmName) const;
     void DetectSceneExitAndUnload();
     bool PlayTrackPhysically(uintptr_t modBase, int trackId, const char* bgmName, int* outDurationFrames, int presentedId, const char* cueOverride = nullptr);
+    // PlayTrackPhysically with every C++ exception caught: it runs on the game's main thread,
+    // where one that got out would reach BBCF's WinMain catch(...) and close the game.
+    bool PlayTrackPhysicallyGuarded(uintptr_t modBase, int trackId, const char* bgmName, int* outDurationFrames, int presentedId, const char* cueOverride = nullptr);
 
     std::vector<MusicTrack> m_tracks;
     // The dynamic rows, kept so RebuildDynamicTracks can re-append them without asking
@@ -316,6 +357,26 @@ private:
     std::string m_customMusicStatus = "Custom music loads when the Jukebox is opened";
     std::future<std::vector<CustomTrackInfo>> m_customMusicFuture;
 
+    // Playlists
+    std::future<MusicPackage::WriteResult> m_playlistExport;
+    std::future<MusicPackage::ReadResult> m_playlistImport;
+    std::shared_ptr<MusicPackage::Progress> m_playlistProgress;   // the save/load running now
+    bool m_playlistConvertingReplacements = false;   // a load's replacements still converting
+    std::string m_playlistPath;
+    // Set by a load, applied once the custom folder has been rescanned and the songs have
+    // ids: source file name -> ticked. Every custom song not listed ends up unticked.
+    std::map<std::string, bool> m_pendingPlaylistSongs;
+    bool m_playlistWaitingForSongs = false;
+    bool m_playlistRescanQueued = false;
+    std::vector<std::string> m_recentPlaylists;
+    std::string m_playlistMessage;
+    bool m_playlistMessageOk = true;
+    bool m_hasPlaylistMessage = false;
+    std::string m_playlistSetupNote;   // what the load did to the replacements, for its message
+    void RememberRecentPlaylist(const std::string& path);
+    void ApplyPendingPlaylistSongs();
+    void SetPlaylistMessage(const std::string& message, bool ok);
+
     MusicRotationMode m_rotationMode = MusicRotationMode::Sequential;
     bool m_repeatSingle = false;
     MatchTrackChoice m_matchStartTrackChoice = MatchTrackChoice::CharacterSelectTrack;
@@ -347,13 +408,6 @@ private:
     bool m_modControllingBgm = false; // true once the mod is the authority on the current track
     int m_anchorTrackId = 0;        // supported track id presented to the game (never a vs/old/sys id)
 
-    // Native audioManager BGM slot 0 (+0x118) state captured before we first
-    // deactivate it, so scene exit can restore it. The game's native Character
-    // Select BGM init needs this slot active; leaving it deactivated is what
-    // produces the red debug Character Select.
-    int m_origSlot0Active = 1;
-    int m_origSlot0State = 0;
-    bool m_audioSlot0Captured = false;
     std::chrono::steady_clock::time_point m_songStartTime;
 
     // "Return to Character Select?" confirm-dialog handling: restore the anchor

@@ -4,16 +4,20 @@
 
 #include "Core/interfaces.h"
 #include "Core/crashdump.h"
+#include "Core/ExitDiagnostics.h"
 #include "Core/logger.h"
 #include "D3D9EXWrapper/ID3D9Wrapper_Sprite.h"
 #include "D3D9EXWrapper/ID3DXWrapper_Effect.h"
 #include "D3D9EXWrapper/ID3D9EXWrapper.h"
 #include "Game/FrameStallDiagnostics.h"
 #include "Hooks/hooks_bbcf.h"
+#include "Network/LobbyFixes.h"
+#include "Network/LobbyTrace.h"
 #include "Network/RankedListConnectionFilter.h"
 #include "SteamApiWrapper/steamApiWrappers.h"
 
 #include <detours.h>
+#include <atomic>
 #include <intrin.h>
 #include <sstream>
 #include <tlhelp32.h>
@@ -55,8 +59,9 @@ Direct3DCreate9_t orig_Direct3DCreate9;
 // that the first run already overwrote with JMPs. One factory per process.
 LONG g_d3d9ExFactoryWrapped = 0;
 
-// Defined below; the import-table fallback needs its address before that point.
+// Defined below; the import-table fallback needs their addresses before that point.
 HRESULT __stdcall hook_Direct3DCreate9Ex(UINT sdkVers, IDirect3D9Ex** pD3DEx);
+HRESULT __stdcall hook_IatDirect3DCreate9Ex(UINT sdkVers, IDirect3D9Ex** pD3DEx);
 D3DXCreateEffect_t orig_D3DXCreateEffect;
 D3DXCreateSprite_t orig_D3DXCreateSprite;
 RequestLobbyList_t orig_RequestLobbyList;
@@ -739,7 +744,7 @@ namespace
 			return false;
 		}
 
-		if (current == reinterpret_cast<void*>(&hook_Direct3DCreate9Ex))
+		if (current == reinterpret_cast<void*>(&hook_IatDirect3DCreate9Ex))
 		{
 			LOG(0, "[HookDiag][IAT] Slot already points at our hook\n");
 			g_iatHookInstalled = true;
@@ -755,7 +760,7 @@ namespace
 		}
 
 		g_iatDisplacedDirect3DCreate9Ex = reinterpret_cast<Direct3DCreate9Ex_t>(current);
-		*slot = reinterpret_cast<void*>(&hook_Direct3DCreate9Ex);
+		*slot = reinterpret_cast<void*>(&hook_IatDirect3DCreate9Ex);
 
 		DWORD ignored = 0;
 		VirtualProtect(slot, sizeof(void*), oldProtect, &ignored);
@@ -820,8 +825,11 @@ namespace
 			FormatBytes(current, sizeof(current)).c_str());
 		LogJumpTarget(watch.target, watch.name, "evicted");
 
-		// enum: 0 = Off, 1 = Automatic, 2 = Always (settings.def D3D9IatFallbackHook)
-		if (watch.isDirect3DCreate9Ex && Settings::settingsIni.d3d9IatFallbackHook != 0)
+		// enum: 0 = Off, 1 = Automatic, 2 = Always (settings.def D3D9IatFallbackHook).
+		// The detours go in before settings.ini is read, so until it has been the setting
+		// reads 0; treat that as the default, Automatic.
+		const int iatMode = Settings::settingsFileLoaded ? Settings::settingsIni.d3d9IatFallbackHook : 1;
+		if (watch.isDirect3DCreate9Ex && iatMode != 0)
 		{
 			InstallD3DIatHook("export detour evicted");
 		}
@@ -833,8 +841,120 @@ namespace
 
 	void CheckD3DWatchdogs()
 	{
+		// Two callers now (the early eviction watch and the device watchdog) and their
+		// lifetimes can overlap; each check rewrites watch.expected.
+		static SRWLOCK lock = SRWLOCK_INIT;
+		AcquireSRWLockExclusive(&lock);
 		CheckWatchdog(g_watchedD3DCreate9Ex);
 		CheckWatchdog(g_watchedD3DCreate9);
+		ReleaseSRWLockExclusive(&lock);
+	}
+
+	// Catches an eviction while it can still be acted on.
+	//
+	// The device watchdog below only starts when the game window appears and ticks every
+	// 500 ms, so it notices an eviction after the game has already created its device -
+	// too late for the import-table fallback to matter. That is exactly how the Optimus
+	// fix regressed (Dizarine, 8.8): b079319 moved our factory detour ahead of
+	// nvd3d9wrap's, the "already foreign-owned at startup" check stopped seeing it,
+	// nvd3d9wrap evicted us 86 ms later, the game window came up at +690 ms, and the
+	// watchdog installed the fallback at +1200 ms, after the game had called
+	// Direct3DCreate9Ex through Optimus instead of us. No device wrapper, no overlay.
+	//
+	// So from the moment the detour lands, poll fast until either the device exists (we
+	// were called; nothing left to protect) or the fallback is in. A 5-byte compare every
+	// few ms for a few seconds; it exits on its own and never runs on a machine where the
+	// fallback was installed up front.
+	DWORD WINAPI EarlyEvictionWatchThread(LPVOID);
+	std::atomic<bool> g_earlyEvictionWatchStarted{ false };
+
+	void StartEarlyEvictionWatch()
+	{
+		if (g_earlyEvictionWatchStarted.exchange(true))
+			return;
+		const HANDLE watcher = CreateThread(nullptr, 0, EarlyEvictionWatchThread, nullptr, 0, nullptr);
+		if (watcher != nullptr)
+			CloseHandle(watcher);
+		else
+			g_earlyEvictionWatchStarted.store(false);
+	}
+
+	DWORD WINAPI EarlyEvictionWatchThread(LPVOID)
+	{
+		const ULONGLONG start = GetTickCount64();
+		for (;;)
+		{
+			const ULONGLONG elapsed = GetTickCount64() - start;
+			CheckD3DWatchdogs();
+
+			if (g_iatHookInstalled || g_interfaces.pD3D9ExWrapper != nullptr || elapsed > 20000)
+			{
+				LOG(2, "[HookDiag] Early eviction watch done after %llu ms (fallback=%d, device=%d)\n",
+					elapsed, g_iatHookInstalled ? 1 : 0, g_interfaces.pD3D9ExWrapper != nullptr ? 1 : 0);
+				return 0;
+			}
+
+			Sleep(elapsed < 3000 ? 2 : 10);
+		}
+	}
+
+	// NVIDIA Optimus: nvinit.dll is the AppInit injector for CoProcManager, and
+	// nvd3d9wrap.dll is the module that re-patches the d3d9 factory exports shortly after
+	// process start. Either being loaded means the export detour is going to be evicted,
+	// whatever its prologue happens to look like at the moment we hook it.
+	// Test knob, BBCF_IM_SIMULATE_OPTIMUS (unset = off): reproduces Optimus on a machine
+	// without it. 90 ms after our detour lands, the Direct3DCreate9Ex export is re-patched
+	// to a stand-in for nvd3d9wrap that calls d3d9 without going back through our detour,
+	// which is what the real one did on Bishamon's laptop (8.8 log: device created, our
+	// hook never reached). 1 = rely on the eviction watch; 2 = also report the injector as
+	// loaded, so the fallback goes in up front.
+	int SimulatedOptimusMode()
+	{
+		static const int s_mode = []
+		{
+			wchar_t value[8] = {};
+			return GetEnvironmentVariableW(L"BBCF_IM_SIMULATE_OPTIMUS", value, 8) ? _wtoi(value) : 0;
+		}();
+		return s_mode;
+	}
+
+	bool OptimusInjectorLoaded()
+	{
+		if (SimulatedOptimusMode() == 2)
+			return true;
+		return GetModuleHandleA("nvd3d9wrap.dll") != nullptr || GetModuleHandleA("nvinit.dll") != nullptr;
+	}
+
+	HRESULT __stdcall SimulatedOptimusDirect3DCreate9Ex(UINT sdkVers, IDirect3D9Ex** pD3DEx)
+	{
+		LOG(0, "[HookDiag][SimOptimus] Stand-in nvd3d9wrap Direct3DCreate9Ex called\n");
+		return orig_Direct3DCreate9Ex(sdkVers, pD3DEx);
+	}
+
+	DWORD WINAPI SimulatedOptimusThread(LPVOID target)
+	{
+		Sleep(90);
+		BYTE* const site = static_cast<BYTE*>(target);
+		DWORD oldProtect = 0;
+		if (!VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &oldProtect))
+			return 0;
+		const intptr_t rel = reinterpret_cast<intptr_t>(&SimulatedOptimusDirect3DCreate9Ex) - reinterpret_cast<intptr_t>(site + 5);
+		site[0] = 0xE9;
+		memcpy(site + 1, &rel, 4);
+		DWORD ignored = 0;
+		VirtualProtect(site, 5, oldProtect, &ignored);
+		FlushInstructionCache(GetCurrentProcess(), site, 5);
+		LOG(0, "[HookDiag][SimOptimus] Export re-patched past our detour (mode=%d)\n", SimulatedOptimusMode());
+		return 0;
+	}
+
+	void StartSimulatedOptimus(PBYTE pDirect3DCreate9Ex)
+	{
+		if (SimulatedOptimusMode() == 0 || !pDirect3DCreate9Ex || !orig_Direct3DCreate9Ex)
+			return;
+		const HANDLE thread = CreateThread(nullptr, 0, SimulatedOptimusThread, pDirect3DCreate9Ex, 0, nullptr);
+		if (thread != nullptr)
+			CloseHandle(thread);
 	}
 
 	// Captures the failure that has so far left no evidence at all.
@@ -1063,6 +1183,13 @@ static bool HookOptionalDetour(PBYTE addr, const char* funcName)
 	return true;
 }
 
+// While the import-table entry runs the export's chain, the export detour must not wrap: the
+// import entry wraps the chain's final result itself, so our wrapper is always the OUTERMOST
+// object and every hooker on the export (Steam's overlay above all) gets the real d3d9 factory,
+// exactly as without the mod. t_reachedInsideIatCall only records that the chain came through us.
+static thread_local bool t_passThroughInsideIatCall = false;
+static thread_local bool t_reachedInsideIatCall = false;
+
 HRESULT __stdcall hook_Direct3DCreate9Ex(UINT sdkVers, IDirect3D9Ex** pD3DEx)
 {
 	LOG(1, "Direct3DCreate9EX pD3DEx: 0x%p\n", pD3DEx);
@@ -1082,12 +1209,69 @@ HRESULT __stdcall hook_Direct3DCreate9Ex(UINT sdkVers, IDirect3D9Ex** pD3DEx)
 		LOG(0, "Direct3DCreate9Ex hook called without original function\n");
 		return E_FAIL;
 	}
+	if (t_passThroughInsideIatCall)
+	{
+		// Inside the import entry's call: hand the chain's object back untouched (see above).
+		t_passThroughInsideIatCall = false; // a nested call further down is not the game's
+		t_reachedInsideIatCall = true;
+		return chain(sdkVers, pD3DEx);
+	}
+
 	HRESULT retval = chain(sdkVers, pD3DEx); // real one
 
 	if (SUCCEEDED(retval) && pD3DEx && *pD3DEx)
 	{
 		Direct3D9ExWrapper* ret = new Direct3D9ExWrapper(&*pD3DEx);
 		InterlockedExchange(&g_d3d9ExFactoryWrapped, 1);
+	}
+	return retval;
+}
+
+// What the game's import slot points at once the fallback is in. It calls the export as it
+// is NOW, so every hooker on it runs, exactly as without the mod; only then does it make sure
+// the result is ours.
+//
+// It used to point straight at hook_Direct3DCreate9Ex, whose chain is our Detours trampoline:
+// the export's bytes as they were when we patched. When we patch first (the D3D hooks go in
+// before settings.ini since 937afa6), those are d3d9's own bytes, and anything that hooked the
+// export after us was skipped entirely. Steam's overlay is such a hooker: it never saw the
+// device and Shift+Tab stopped opening it (Kakuy, 2026-10-17).
+//
+// The export usually leads back to us (Steam's hook chains into our detour), but the wrap is
+// always done HERE, on the chain's final result. If the export detour wrapped instead, the
+// hookers above it (Steam) would receive our wrapper and hook OUR device's Present: Steam's
+// IWrapIDirect3D9Ex::CreateDeviceEx inline-patches the vtable functions of whatever device its
+// inner factory returns. Its overlay is then drawn before d3d9's Present, where OBS/Streamlabs
+// game capture grabs the frame, so "Capture third-party overlays" off could not leave it out
+// (Athena, 4 GB mode: there Steam always hooks the export after us, at SteamAPI_Init).
+HRESULT __stdcall hook_IatDirect3DCreate9Ex(UINT sdkVers, IDirect3D9Ex** pD3DEx)
+{
+	const Direct3DCreate9Ex_t live = g_iatDisplacedDirect3DCreate9Ex;
+	if (live == nullptr)
+	{
+		return hook_Direct3DCreate9Ex(sdkVers, pD3DEx);
+	}
+
+	t_passThroughInsideIatCall = true;
+	t_reachedInsideIatCall = false;
+	const HRESULT retval = live(sdkVers, pD3DEx);
+	const bool reachedInside = t_reachedInsideIatCall;
+	t_passThroughInsideIatCall = false;
+	t_reachedInsideIatCall = false;
+
+	if (SUCCEEDED(retval) && pD3DEx && *pD3DEx)
+	{
+		Direct3D9ExWrapper* ret = new Direct3D9ExWrapper(&*pD3DEx);
+		InterlockedExchange(&g_d3d9ExFactoryWrapped, 1);
+		if (reachedInside)
+		{
+			LOG(1, "[HookDiag][IAT] Direct3DCreate9Ex went through the export's current chain and reached our hook;"
+			       " wrapped at the import, outside every other hooker\n");
+		}
+		else
+		{
+			LOG(0, "[HookDiag][IAT] The export's current chain did not reach our hook; wrapping at the import\n");
+		}
 	}
 	return retval;
 }
@@ -1545,6 +1729,9 @@ void __cdecl hook_SteamAPI_RunCallbacks()
 	// probe progress and deliver the count-patched result to the game's own
 	// handler once settled. Bounded internally by the probe timeout.
 	RankedListConnectionFilter::GetInstance().OnSteamCallbacksPump();
+
+	LobbyTrace::Tick();
+	LobbyFixes::Tick();
 }
 
 void __cdecl hook_SteamAPI_RegisterCallResult(CCallbackBase* pCallback, SteamAPICall_t hAPICall)
@@ -1559,7 +1746,9 @@ void __cdecl hook_SteamAPI_RegisterCallResult(CCallbackBase* pCallback, SteamAPI
 	// (including the mod's own CCallResults) passes through untouched.
 	CCallbackBase* const actual = RankedListConnectionFilter::GetInstance().SubstituteRegisterCallResult(
 		pCallback, static_cast<uint64_t>(hAPICall));
-	orig_SteamAPI_RegisterCallResult(actual, hAPICall);
+	// The lobby trace wraps whatever is registered for a lobby create/join/list result, so
+	// it sees the outcome first and then passes it on unchanged.
+	orig_SteamAPI_RegisterCallResult(LobbyTrace::WrapRegisterCallResult(actual, static_cast<uint64_t>(hAPICall)), hAPICall);
 }
 
 void __cdecl hook_SteamAPI_UnregisterCallResult(CCallbackBase* pCallback, SteamAPICall_t hAPICall)
@@ -1571,13 +1760,16 @@ void __cdecl hook_SteamAPI_UnregisterCallResult(CCallbackBase* pCallback, SteamA
 
 	CCallbackBase* const actual = RankedListConnectionFilter::GetInstance().SubstituteUnregisterCallResult(
 		pCallback, static_cast<uint64_t>(hAPICall));
-	orig_SteamAPI_UnregisterCallResult(actual, hAPICall);
+	orig_SteamAPI_UnregisterCallResult(LobbyTrace::MapUnregisterCallResult(actual, static_cast<uint64_t>(hAPICall)), hAPICall);
 }
 
 HWND WINAPI hook_CreateWindowExW(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR lpWindowName,
 	DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam)
 {
 	LOG(7, "CreateWindowExW\n");
+	// BBCF creates its windows on its main thread, which is the thread the lifecycle window
+	// hooks have to be installed from (see ExitDiagnostics::InstallWindowHooks).
+	ExitDiagnostics::InstallWindowHooks();
 	if (!orig_CreateWindowExW)
 	{
 		LOG(2, "CreateWindowExW hook called without original function\n");
@@ -1593,10 +1785,35 @@ HWND WINAPI hook_CreateWindowExW(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR l
 		// it) create windows of their own first, so the count lands on one of those. Kept
 		// only as a stand-in until the D3D device says which window it presents to, which
 		// AdoptGameWindow treats as authoritative.
+		// The game's own window, matched exactly: BBCF.exe creates it in FUN_0044F060
+		// (RegisterClassExW with WndProc 0x0044F2D0, then CreateWindowExW with style
+		// 0x00CA0000, no parent and its own module as hInstance). Unlike the count this cannot land on a DirectShow, IME or overlay window,
+		// so it corrects an earlier wrong guess. On 2026-10-14 the count latched 0x00151D30,
+		// no device ever reported (the factory hook was late), and the game ran in
+		// 0x050419A6 the whole session with the overlay and the keyboard pointed elsewhere.
+		static bool s_gameWindowMatched = false;
+		const HMODULE gameModule = GetModuleHandleW(nullptr);
+		HMODULE callerModule = nullptr;
+		GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+			reinterpret_cast<LPCWSTR>(_ReturnAddress()), &callerModule);
+		// The caller check alone would miss it if another overlay hooks CreateWindowExW on
+		// top of us, hence the style as an alternative.
+		const bool gameCreated = callerModule == gameModule || dwStyle == 0x00CA0000;
+		if (!s_gameWindowMatched && hWndParent == nullptr && hInstance == gameModule && gameCreated)
+		{
+			s_gameWindowMatched = true;
+			LOG(1, "[GameWindow] CreateWindowExW #%d is the game's own window 0x%p (created by BBCF.exe with its own hInstance)\n",
+				counter, hWnd);
+			AdoptGameWindow(hWnd, false, "CreateWindowExW (game's window class)");
+		}
+
 		if (counter == 2)
 		{
 			LOG(2, "Correct window: 0x%p\n", hWnd);
-			AdoptGameWindow(hWnd, false, "CreateWindowExW #2");
+			if (!s_gameWindowMatched)
+			{
+				AdoptGameWindow(hWnd, false, "CreateWindowExW #2");
+			}
 
 			// Second sweep, now that the game is past early startup: catches a
 			// d3d9/dxgi proxy loaded after placeHooks_detours ran, and shows
@@ -1654,6 +1871,8 @@ HWND WINAPI hook_CreateWindowExW(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR l
 // Idempotent, and safe to fail: if d3d9.dll is not loaded yet there is nothing to
 // hook and no device to miss, and placeHooks_detours calls this again at the point
 // it always used to install them.
+static bool s_d3d9ExportForeignOwnedAtStartup = false;
+
 bool placeD3D9FactoryHooks_detours()
 {
 	static bool s_placed = false;
@@ -1684,6 +1903,7 @@ bool placeD3D9FactoryHooks_detours()
 
 	// Sampled before our own detour lands, or the answer is always "us".
 	const bool foreignOwnerAtStartup = IsExportForeignOwned(pDirect3DCreate9Ex, hM_d3d9);
+	s_d3d9ExportForeignOwnedAtStartup = foreignOwnerAtStartup;
 	if (foreignOwnerAtStartup)
 	{
 		LOG(0, "[HookDiag] Direct3DCreate9Ex is already hooked by another module before we install\n");
@@ -1693,6 +1913,28 @@ bool placeD3D9FactoryHooks_detours()
 	orig_Direct3DCreate9 = (Direct3DCreate9_t)InstallDetour(pDirect3DCreate9, (LPBYTE)hook_Direct3DCreate9, "Direct3DCreate9");
 	ArmWatchdog(g_watchedD3DCreate9Ex, pDirect3DCreate9Ex, "Direct3DCreate9Ex", true);
 	ArmWatchdog(g_watchedD3DCreate9, pDirect3DCreate9, "Direct3DCreate9");
+	// Watched from the moment the detour lands, not once settings are loaded. Hooking this
+	// early, other hookers that used to patch the export before us (a heap trampoline at
+	// 0x76860C4A on the dev machine, 90 ms later) now patch it after us, and the fallback
+	// policy below only runs once settings.ini has been read - up to ~400 ms on a cold disk.
+	StartEarlyEvictionWatch();
+	StartSimulatedOptimus(pDirect3DCreate9Ex);
+	return true;
+}
+
+// The import-table fallback half of the D3D9 factory hooks. Split out because it reads
+// D3D9IatFallbackHook, and the detours above now go in before settings.ini is read (on a
+// cold disk reading it took ~380 ms, long enough for the game to create its device first).
+// Runs once settings are loaded; idempotent, and a no-op if the detours never went in.
+bool applyD3D9IatFallbackPolicy_detours()
+{
+	static bool s_applied = false;
+	if (s_applied || !orig_Direct3DCreate9Ex)
+	{
+		return s_applied;
+	}
+	s_applied = true;
+	const bool foreignOwnerAtStartup = s_d3d9ExportForeignOwnedAtStartup;
 
 	// Decide up front whether the export is contested. Waiting for the
 	// watchdog to observe an eviction is a race we can lose - on the reporting
@@ -1711,10 +1953,23 @@ bool placeD3D9FactoryHooks_detours()
 	{
 		InstallD3DIatHook("export already owned by a foreign module at startup");
 	}
+	else if (iatMode == 1 && OptimusInjectorLoaded())
+	{
+		// Since b079319 we hook before nvd3d9wrap does, so the export is not foreign-owned
+		// yet - its prologue is only NVIDIA's heap stub, which also looks like the
+		// harmless overlay trampolines seen on most machines. The injector being loaded is
+		// the signal that survives the ordering.
+		InstallD3DIatHook("NVIDIA Optimus injector loaded (nvinit/nvd3d9wrap)");
+	}
 	else
 	{
 		LOG(2, "[HookDiag][IAT] Fallback not needed at startup (mode=%d, foreignOwner=%d)\n",
 			iatMode, foreignOwnerAtStartup ? 1 : 0);
+	}
+
+	if (iatMode == 1 && !g_iatHookInstalled)
+	{
+		StartEarlyEvictionWatch(); // normally already running since the detours went in
 	}
 
 	return true;
@@ -1851,6 +2106,7 @@ bool placeHooks_detours()
 	// this is a no-op. Still called here so the hooks land even if d3d9.dll had not
 	// been loaded yet at that point - this is where they always used to be installed.
 	placeD3D9FactoryHooks_detours();
+	applyD3D9IatFallbackPolicy_detours();
 
 	orig_D3DXCreateEffect = (D3DXCreateEffect_t)InstallDetour(pD3DXCreateEffect, (LPBYTE)hook_D3DXCreateEffect, "D3DXCreateEffect");
 	orig_D3DXCreateSprite = (D3DXCreateSprite_t)InstallDetour(pD3DXCreateSprite, (LPBYTE)hook_D3DXCreateSprite, "D3DXCreateSprite");

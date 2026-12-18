@@ -21,6 +21,7 @@
 #include <Web/url_downloader.h>
 #include "Overlay/Logger/ImGuiLogger.h"
 #include "ReplayList.h"
+#include "Network/DashMacroSync.h"
 
 namespace fs = std::experimental::filesystem;
 
@@ -159,6 +160,14 @@ void replace_all(
             InternetCloseHandle(hRequest);
         }
         if (hInternet) InternetCloseHandle(hInternet);
+
+        // A whole replay from the Dash Button database (steam load-replay link or the debug window): a Dash match.
+        const std::string dashHost = Settings::settingsIni.dashReplayHost;
+        if (total_bytes_read == REPLAY_FILE_SIZE && !dashHost.empty() &&
+            (url.compare(0, 8 + dashHost.size(), "https://" + dashHost) == 0 ||
+             url.compare(0, 7 + dashHost.size(), "http://" + dashHost) == 0)) {
+            DashMacroSync::MarkDashReplay(buffer);
+        }
 
         return total_bytes_read > 0;
     }
@@ -446,9 +455,14 @@ std::string url_escape(std::string s) {
 void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::string player1, int character2, std::string player2) {
 
     HINTERNET hInternet = NULL, hConnect = NULL, hRequest = NULL;
-    CA2W pszwide("bbreplay.ovh");
+    // Two databases: the usual community one (bbreplay.ovh, as before) or the Dash Button one (host,
+    // port and TLS from the DashReplay* settings). Chosen with the switch in the Replay db controls.
+    const bool useDash = Settings::settingsIni.replayDbUseDash;
+    const std::string hostName = useDash ? Settings::settingsIni.dashReplayHost : std::string("bbreplay.ovh");
+    CA2W pszwide(hostName.c_str());
     const wchar_t* serverAddress = pszwide;
-    INTERNET_PORT port = 443;
+    INTERNET_PORT port = useDash ? (INTERNET_PORT)Settings::settingsIni.dashReplayPort : (INTERNET_PORT)443;
+    const bool secure = useDash ? Settings::settingsIni.dashReplayUseTls : true;
 
     const int page_size = 20;
     std::string urlPath = "/api/replays?page=" + std::to_string(page+1) + "&per_page=" + std::to_string(page_size);
@@ -460,28 +474,28 @@ void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::
     hInternet = InternetOpen(L"im", INTERNET_OPEN_TYPE_DIRECT, NULL, NULL, 0);
     if (!hInternet) {
         DWORD error_num = GetLastError();
-        g_imGuiLogger->Log("[error] load_replay_list_from_db failed. Failed to open internet session.\n\thost: 'bbreplay.ovh'\n\tendpoint: '%s'\n\tport: %d\n\t%s\n",
-            urlPath.c_str(), port, FormatWindowsError("Failed to open internet session.", error_num).c_str());
+        g_imGuiLogger->Log("[error] load_replay_list_from_db failed. Failed to open internet session.\n\thost: '%s'\n\tendpoint: '%s'\n\tport: %d\n\t%s\n",
+            hostName.c_str(), urlPath.c_str(), port, FormatWindowsError("Failed to open internet session.", error_num).c_str());
         return;
     }
 
-    g_imGuiLogger->Log("[Upload] load_replay_list_from_db connecting.\n\thost: 'bbreplay.ovh'\n\tendpoint: '%s'\n\tport: %d\n", urlPath.c_str(), port);
+    g_imGuiLogger->Log("[Upload] load_replay_list_from_db connecting.\n\thost: '%s'\n\tendpoint: '%s'\n\tport: %d\n", hostName.c_str(), urlPath.c_str(), port);
     hConnect = InternetConnect(hInternet, serverAddress, port, NULL, NULL, INTERNET_SERVICE_HTTP, 0, 0);
     if (!hConnect) {
         DWORD error_num = GetLastError();
         InternetCloseHandle(hInternet);
-        g_imGuiLogger->Log("[error] load_replay_list_from_db failed. Failed to connect to the server.\n\thost: 'bbreplay.ovh'\n\tendpoint: '%s'\n\tport: %d\n\t%s\n",
-            urlPath.c_str(), port, FormatWindowsError("Failed to connect.", error_num).c_str());
+        g_imGuiLogger->Log("[error] load_replay_list_from_db failed. Failed to connect to the server.\n\thost: '%s'\n\tendpoint: '%s'\n\tport: %d\n\t%s\n",
+            hostName.c_str(), urlPath.c_str(), port, FormatWindowsError("Failed to connect.", error_num).c_str());
         return;
     }
 
-    hRequest = HttpOpenRequest(hConnect, L"GET", utf8_to_utf16(urlPath).data(), NULL, NULL, NULL, INTERNET_FLAG_SECURE, 0);
+    hRequest = HttpOpenRequest(hConnect, L"GET", utf8_to_utf16(urlPath).data(), NULL, NULL, NULL, secure ? INTERNET_FLAG_SECURE : 0, 0);
     if (!hRequest) {
         DWORD error_num = GetLastError();
         InternetCloseHandle(hConnect);
         InternetCloseHandle(hInternet);
-        g_imGuiLogger->Log("[error] load_replay_list_from_db failed. Failed to open HTTP request.\n\thost: 'bbreplay.ovh'\n\tendpoint: '%s'\n\tport: %d\n\t%s\n",
-            urlPath.c_str(), port, FormatWindowsError("Failed to open HTTP request.", error_num).c_str());
+        g_imGuiLogger->Log("[error] load_replay_list_from_db failed. Failed to open HTTP request.\n\thost: '%s'\n\tendpoint: '%s'\n\tport: %d\n\t%s\n",
+            hostName.c_str(), urlPath.c_str(), port, FormatWindowsError("Failed to open HTTP request.", error_num).c_str());
         return;
     }
 
@@ -490,8 +504,8 @@ void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::
         InternetCloseHandle(hRequest);
         InternetCloseHandle(hConnect);
         InternetCloseHandle(hInternet);
-        g_imGuiLogger->Log("[error] load_replay_list_from_db failed. Failed to send request.\n\thost: 'bbreplay.ovh'\n\tendpoint: '%s'\n\tport: %d\n\t%s\n",
-            urlPath.c_str(), port, FormatWindowsError("Failed to send request.", error_num).c_str());
+        g_imGuiLogger->Log("[error] load_replay_list_from_db failed. Failed to send request.\n\thost: '%s'\n\tendpoint: '%s'\n\tport: %d\n\t%s\n",
+            hostName.c_str(), urlPath.c_str(), port, FormatWindowsError("Failed to send request.", error_num).c_str());
         return;
     }
 
@@ -547,13 +561,32 @@ void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::
         new_name = "Save/Replay/tmp/rp" + std::string(2 - min(2, new_name.length()), '0') + new_name + ".dat";
             
         ReplayFile* rp = 0;
-        std::wstring downloadScheme = g_modVals.uploadReplayDataUseTls ? L"https://" : L"http://";
-        DownloadUrlBinary(downloadScheme + utf8_to_utf16(g_modVals.uploadReplayDataHost) + L":" + std::to_wstring(g_modVals.uploadReplayDataPort) + L"/download/" + utf8_to_utf16(page_filenames[j]), (void**)&rp);
+        // Download from the database the list came from (the old one keeps using the UploadReplayData* host).
+        std::wstring downloadScheme;
+        std::wstring downloadHost;
+        INTERNET_PORT downloadPort;
+        if (useDash) {
+            downloadScheme = secure ? L"https://" : L"http://";
+            downloadHost = utf8_to_utf16(hostName);
+            downloadPort = port;
+        }
+        else {
+            downloadScheme = g_modVals.uploadReplayDataUseTls ? L"https://" : L"http://";
+            downloadHost = utf8_to_utf16(g_modVals.uploadReplayDataHost);
+            downloadPort = (INTERNET_PORT)g_modVals.uploadReplayDataPort;
+        }
+        const unsigned long downloaded = DownloadUrlBinary(downloadScheme + downloadHost + L":" + std::to_wstring((int)downloadPort) + L"/download/" + utf8_to_utf16(page_filenames[j]), (void**)&rp);
 
-        if (rp == 0 || !check_file_validity(rp) || strncmp((char*)rp, "<!", 2) == 0) {
+        // The Dash database always sends exactly one replay file; anything shorter is an error page.
+        if (rp == 0 || (useDash && downloaded != REPLAY_FILE_SIZE) || !check_file_validity(rp) || strncmp((char*)rp, "<!", 2) == 0) {
             replay_list->replays[j].data()->valid = false;
             continue;
         }
+
+        // Every replay in the Dash database is a Dash match: remember it, so that loading it turns on the
+        // Dash Button toggle in Replay Theater (see DashMacroSync::OnUpdate).
+        if (useDash)
+            DashMacroSync::MarkDashReplay(rp);
 
         std::ofstream file(new_name, std::fstream::binary);
         file.write((char*)rp, sizeof(*rp));
@@ -631,9 +664,15 @@ bool ReplayFileManager::validate_url_prefix(char* url) {
     auto url_replay_db_https = ("https://" + g_modVals.uploadReplayDataHost);
     auto url_replay_db_cs_2 = "https://bbreplay.ovh";
     auto len2 = 20;
+    // The Dash Button replay database (DashReplayHost) is allowed too, with either scheme.
+    const std::string dashHost = Settings::settingsIni.dashReplayHost;
+    const std::string url_dash_http = "http://" + dashHost;
+    const std::string url_dash_https = "https://" + dashHost;
     if (strncmp(url, url_replay_db_http.c_str(), url_replay_db_http.size()) == 0 ||
         strncmp(url, url_replay_db_https.c_str(), url_replay_db_https.size()) == 0 ||
-        strncmp(url, url_replay_db_cs_2, len2) == 0) {
+        strncmp(url, url_replay_db_cs_2, len2) == 0 ||
+        (!dashHost.empty() && (strncmp(url, url_dash_http.c_str(), url_dash_http.size()) == 0 ||
+                               strncmp(url, url_dash_https.c_str(), url_dash_https.size()) == 0))) {
         return true;
     }
     return false;

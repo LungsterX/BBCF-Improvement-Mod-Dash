@@ -100,6 +100,10 @@ namespace
 	constexpr uintptr_t kUiContainerInUseOffset = 0x8C;
 	constexpr uintptr_t kUiContainerConfigOffset = 0x90;
 	constexpr uintptr_t kRankedResultConfigStrRva = 0x566238;
+	// "Room Search Result" (VA 0x0096611C): the player room list's widget,
+	// built by FUN_0064C160 - byte-for-byte the ranked builder, only the
+	// geometry differs, so every widget offset below applies to both.
+	constexpr uintptr_t kPlayerRoomResultConfigStrRva = 0x56611C;
 	constexpr uintptr_t kUiContainerWidgetOffset = 0x68;
 	constexpr uintptr_t kWidgetScrollTopOffset = 0x3C;
 	constexpr uintptr_t kWidgetSlotArrayOffset = 0x40;
@@ -141,6 +145,54 @@ namespace
 	// IsRankedSearchEntryMenuState/IsRankedSearchResultsState/
 	// IsRankedPostSearchBackState - see IsLobbyListLikelyOpen().
 	constexpr uintptr_t kRankedNetworkStructRva = 0x008F7958;
+
+	// True only on the RANKED side of the Network menu (state==4). The player
+	// room list sits on the same Steam matchmaking calls (observed at state 6
+	// while browsing, 7 once joined), so every list, join and room decision in
+	// this file is gated on this - the ranked filter must never touch a player
+	// room. Unreadable struct = not ranked.
+	bool IsInRankedNetworkFlow()
+	{
+		const uintptr_t moduleBase = reinterpret_cast<uintptr_t>(GetBbcfBaseAdress());
+		if (moduleBase == 0)
+		{
+			return false;
+		}
+		const uint8_t* const network = reinterpret_cast<const uint8_t*>(moduleBase + kRankedNetworkStructRva);
+		if (IsBadReadPtr(network, sizeof(int32_t)))
+		{
+			return false;
+		}
+		return *reinterpret_cast<const int32_t*>(network) == 4;
+	}
+
+	// Player match side of the Network menu (task outer state 6, FUN_004AC6C0).
+	// Sub states, decimal: 73 (0x49) searching, 74 (0x4A) room list, 75 (0x4B)
+	// requirement-fail dialog, 77 (0x4D) joining, 78 (0x4E) join-error dialog.
+	constexpr int32_t kNetTaskPlayerMatch = 6;
+	constexpr int32_t kPlayerMatchRoomList = 0x4A;
+	constexpr int32_t kPlayerMatchRequirementDialog = 0x4B;
+	constexpr int32_t kPlayerMatchJoining = 0x4D;
+	constexpr int32_t kPlayerMatchJoinErrorDialog = 0x4E;
+	// task+0x1C: 1 while the task waits for a UI request. The room list's
+	// confirm (0x00717D90) stores the visible slot at task+0x1EC, clears this
+	// and pushes request 1; the task resolves perm[slot] on its next tick.
+	constexpr uintptr_t kNetTaskAwaitingInputOffset = 0x1C;
+
+	bool IsInPlayerMatchNetworkFlow()
+	{
+		const uintptr_t moduleBase = reinterpret_cast<uintptr_t>(GetBbcfBaseAdress());
+		if (moduleBase == 0)
+		{
+			return false;
+		}
+		const uint8_t* const network = reinterpret_cast<const uint8_t*>(moduleBase + kRankedNetworkStructRva);
+		if (IsBadReadPtr(network, sizeof(int32_t)))
+		{
+			return false;
+		}
+		return *reinterpret_cast<const int32_t*>(network) == kNetTaskPlayerMatch;
+	}
 
 	// Game's ranked-search row array layout (RVA/offsets confirmed via
 	// FUN_004AAAD0 / FUN_004A8AB0 / FUN_004A6620). See RebuildGameMeasuredRttMap.
@@ -447,7 +499,7 @@ void RankedListConnectionFilter::OnP2PSessionConnectFail(P2PSessionConnectFail_t
 	}
 }
 
-void RankedListConnectionFilter::MarkUnreachable(uint64_t steamId, const char* reason)
+void RankedListConnectionFilter::MarkUnreachable(uint64_t steamId, const char* reason, bool closeSession)
 {
 	if (steamId == 0)
 	{
@@ -474,7 +526,7 @@ void RankedListConnectionFilter::MarkUnreachable(uint64_t steamId, const char* r
 	LOG(1, "[RankedListFilter] %s steamId=%llu name=\"%s\" - fail #%d (hidden temporarily)\n",
 		reason, static_cast<unsigned long long>(steamId), name, verdict.reactiveFailCount);
 
-	if (g_interfaces.pSteamNetworkingWrapper != nullptr)
+	if (closeSession && g_interfaces.pSteamNetworkingWrapper != nullptr)
 	{
 		g_interfaces.pSteamNetworkingWrapper->CloseP2PSessionWithUser(CSteamID(steamId));
 	}
@@ -502,7 +554,32 @@ void RankedListConnectionFilter::OnLobbyListRequestIssued(uint64_t apiCallHandle
 	m_restoreExemptions.clear();
 	m_liveHiddenPeers.clear();
 
-	if (!IsPipelineActive() || apiCallHandle == 0)
+	// The player room list requests lobbies through the same call. It gets its
+	// own settings and only the sort/hide half of this file (see RoomListKind);
+	// any other caller is left to the game untouched.
+	if (IsInRankedNetworkFlow())
+	{
+		m_listKind = RoomListKind::Ranked;
+	}
+	else if (IsInPlayerMatchNetworkFlow())
+	{
+		m_listKind = RoomListKind::PlayerRooms;
+	}
+	else
+	{
+		m_listKind = RoomListKind::None;
+		LOG(1, "[RankedListFilter] lobby-list request outside the ranked and player room screens - not filtered\n");
+		m_pipelineState = PipelineState::Idle;
+		m_pendingApiCall = 0;
+		return;
+	}
+
+	// The player room list is captured even with every option off: the
+	// delivery is then the game's own list in the game's own order, and
+	// having it lets a sort or filter picked while the list is open apply
+	// right away instead of on the next search.
+	const bool capture = IsPipelineActive() || m_listKind == RoomListKind::PlayerRooms;
+	if (!capture || apiCallHandle == 0)
 	{
 		m_pipelineState = PipelineState::Idle;
 		m_pendingApiCall = 0;
@@ -603,6 +680,29 @@ void RankedListConnectionFilter::OnLobbyListResultDelivered(void* pvParam, bool 
 		candidate.ownerSteamId = g_interfaces.pSteamMatchmakingWrapper->ResolveLobbyOwnerSteamId(lobby);
 		const char* const ownerName = raw->GetLobbyData(lobby, "ownerName");
 		candidate.ownerName = (ownerName != nullptr) ? ownerName : "";
+		// Orphaned lobby: Steam moves ownership to the remaining member when the host leaves, but the
+		// lobby data keeps advertising the old host. The game's row shows that old host, while its
+		// join goes to whoever Steam says owns the lobby, so clicking "marioara" sent the join to the
+		// player marioara had just played (2026-10-19, refused, and the error named him). Only judged
+		// when Steam actually resolves the owner; an unresolved owner is normal for search results.
+		{
+			const char* const advertised = raw->GetLobbyData(lobby, "ownerID");
+			if (advertised != nullptr && advertised[0] != '\0')
+			{
+				candidate.advertisedOwnerSteamId = std::strtoull(advertised, nullptr, 10);
+			}
+			const CSteamID steamOwner = raw->GetLobbyOwner(lobby);
+			candidate.orphaned = steamOwner.IsValid() && candidate.advertisedOwnerSteamId != 0 &&
+				steamOwner.ConvertToUint64() != candidate.advertisedOwnerSteamId;
+			if (candidate.orphaned)
+			{
+				LOG(1, "[RankedListFilter] orphaned lobby=%llu: advertises host %llu (%s) but Steam's owner is %llu - the host left; not listed\n",
+					static_cast<unsigned long long>(candidate.lobbyId),
+					static_cast<unsigned long long>(candidate.advertisedOwnerSteamId),
+					candidate.ownerName.empty() ? "?" : candidate.ownerName.c_str(),
+					static_cast<unsigned long long>(steamOwner.ConvertToUint64()));
+			}
+		}
 		const char* const hostLevel = raw->GetLobbyData(lobby, "RANK_HOST_LEVEL");
 		if (hostLevel != nullptr && hostLevel[0] != '\0')
 		{
@@ -631,8 +731,23 @@ void RankedListConnectionFilter::OnLobbyListResultDelivered(void* pvParam, bool 
 				verdictIt->second.lastKnownName = candidate.ownerName;
 			}
 		}
+		if (m_listKind == RoomListKind::PlayerRooms)
+		{
+			// Seed the sort keys for the delivery-time order; the live pass
+			// replaces them with what the game's node actually holds.
+			candidate.members = raw->GetNumLobbyMembers(lobby);
+			const char* const memberMax = raw->GetLobbyData(lobby, "PLAYER_MEMBER_MAX");
+			if (memberMax != nullptr && memberMax[0] != '\0')
+			{
+				candidate.memberMax = std::atoi(memberMax);
+			}
+		}
 		m_candidates.push_back(candidate);
-		StartProbeIfNeeded(candidate.ownerSteamId);
+		// Reachability probes open a P2P session to the host - ranked only.
+		if (m_listKind == RoomListKind::Ranked)
+		{
+			StartProbeIfNeeded(candidate.ownerSteamId);
+		}
 
 		// Seed/refresh the matchmaking-layer liveness entry. Being listed in a
 		// fresh delivery counts as existing (Steam just returned it), but the
@@ -869,6 +984,22 @@ void RankedListConnectionFilter::WriteIdentityGamePermutation()
 
 uint8_t* RankedListConnectionFilter::ResolveRankedResultWidget() const
 {
+	return ResolveResultWidgetByConfig(kRankedResultConfigStrRva);
+}
+
+uint8_t* RankedListConnectionFilter::ResolvePlayerRoomResultWidget() const
+{
+	return ResolveResultWidgetByConfig(kPlayerRoomResultConfigStrRva);
+}
+
+uint8_t* RankedListConnectionFilter::ResolveCurrentResultWidget() const
+{
+	return (m_listKind == RoomListKind::PlayerRooms)
+		? ResolvePlayerRoomResultWidget() : ResolveRankedResultWidget();
+}
+
+uint8_t* RankedListConnectionFilter::ResolveResultWidgetByConfig(uintptr_t configStrRva) const
+{
 	const uintptr_t moduleBase = reinterpret_cast<uintptr_t>(GetBbcfBaseAdress());
 	if (moduleBase == 0)
 	{
@@ -891,7 +1022,7 @@ uint8_t* RankedListConnectionFilter::ResolveRankedResultWidget() const
 		return nullptr;
 	}
 	const void* const rankedConfigStr =
-		reinterpret_cast<const void*>(moduleBase + kRankedResultConfigStrRva);
+		reinterpret_cast<const void*>(moduleBase + configStrRva);
 
 	for (int i = 0; i < 4; ++i)
 	{
@@ -922,7 +1053,7 @@ void RankedListConnectionFilter::FixupRankedResultWidget(int32_t shownCount)
 	{
 		return;
 	}
-	uint8_t* const widget = ResolveRankedResultWidget();
+	uint8_t* const widget = ResolveCurrentResultWidget();
 	if (widget == nullptr)
 	{
 		return;
@@ -1034,6 +1165,22 @@ namespace
 
 		const int32_t state = *reinterpret_cast<const int32_t*>(network + 0x00);
 		const int32_t state1 = *reinterpret_cast<const int32_t*>(network + 0x04);
+		if (state == kNetTaskPlayerMatch)
+		{
+			// Player room list: browsing is 0x4A while the task is waiting for
+			// input. The click clears task+0x1C in the UI handler and the task
+			// reads perm[task+0x1EC] on its next tick (0x4ACA45), then again
+			// when 0x4D latches the join (0x4A89FB) - both through perm, so
+			// holding perm and the payloads still from the click to the end of
+			// the join is all the click needs. 0x4B/0x4D/0x4E (dialogs, join)
+			// fall outside and freeze too.
+			if (state1 != kPlayerMatchRoomList ||
+				IsBadReadPtr(network + kNetTaskAwaitingInputOffset, sizeof(int32_t)))
+			{
+				return false;
+			}
+			return *reinterpret_cast<const int32_t*>(network + kNetTaskAwaitingInputOffset) == 1;
+		}
 		if (state != 4)
 		{
 			return true;
@@ -1065,7 +1212,7 @@ void RankedListConnectionFilter::OnRankedRowClickLatch(void* screenCtrl)
 	{
 		return;
 	}
-	uint8_t* const widget = ResolveRankedResultWidget();
+	uint8_t* const widget = ResolveCurrentResultWidget();
 	if (widget == nullptr ||
 		IsBadReadPtr(widget + kWidgetCursorOffset, sizeof(int32_t)) ||
 		IsBadReadPtr(widget + kWidgetCountOffset, sizeof(int32_t)))
@@ -1131,7 +1278,7 @@ int32_t RankedListConnectionFilter::ResolveClickedLogicalRow(void* screenCtrl)
 		return fallback;
 	};
 
-	uint8_t* const widget = ResolveRankedResultWidget();
+	uint8_t* const widget = ResolveCurrentResultWidget();
 	uint8_t* const listStruct = ResolveGameRowListStruct();
 	if (widget == nullptr || listStruct == nullptr ||
 		IsBadReadPtr(widget + kWidgetCursorOffset, sizeof(int32_t)) ||
@@ -1186,7 +1333,7 @@ void RankedListConnectionFilter::LogClickResolutionSnapshot()
 
 	int32_t cursor = -1;
 	int32_t scrollTop = -1;
-	uint8_t* const widget = ResolveRankedResultWidget();
+	uint8_t* const widget = ResolveCurrentResultWidget();
 	if (widget != nullptr && !IsBadReadPtr(widget + kWidgetCursorOffset, sizeof(int32_t)))
 	{
 		cursor = *reinterpret_cast<const int32_t*>(widget + kWidgetCursorOffset);
@@ -1271,6 +1418,13 @@ void RankedListConnectionFilter::LogClickResolutionSnapshot()
 
 void RankedListConnectionFilter::PollGameListAndApplyOrder()
 {
+	// A player room list is only touched on the player match screens. Once a
+	// room is joined (task 7) or the menu is left, the list is dead weight the
+	// game may still read back; the next search starts from identity anyway.
+	if (m_listKind == RoomListKind::PlayerRooms && !IsInPlayerMatchNetworkFlow())
+	{
+		return;
+	}
 	const bool safeToMutate = IsRankedListSafeToMutate();
 	if (m_liveOrderFrozen == safeToMutate)
 	{
@@ -1413,14 +1567,20 @@ void RankedListConnectionFilter::PollGameListAndApplyOrder()
 		int16_t rttFilter = 0;     // entry+0x10a, RANK_RTT_FILTER (host requirement)
 		int16_t areaFilter = 0;    // entry+0x5e, RANK_AREA_FILTER (secondary requirement)
 		uint8_t netColor = 0xFF;   // entry+0x74, HOST_NETCOLOR - the row's native square icon
+		// Player rooms only (same node class, room fields; parsed by FUN_0046FCC0):
+		int32_t sessionFlag = 0;   // entry+0x64, PLAYER_SESSION_FLAG; &0xF000 = required Delay digit
+		int memberMax = -1;        // entry+0x6C, PLAYER_MEMBER_MAX (2..8)
+		int members = -1;          // entry+0x6D, GetNumLobbyMembers at delivery
+		std::string roomName;      // entry+0x10, wchar[20] PLAYER_ROOM_NAME
 	};
+	const bool playerRooms = m_listKind == RoomListKind::PlayerRooms;
 	// Cursor follow, part 1: remember which PHYSICAL row (node-chain position)
 	// the widget cursor currently sits on, before any payload moves. Without
 	// this, the cursor keeps its raw slot INDEX across the partition/re-sort
 	// below, so the highlighted player silently changes under the user right
 	// as they navigate/confirm - the other half of the wrong-player-selected
 	// bug (the user aims at one name, the click resolves to another).
-	uint8_t* const resultWidget = ResolveRankedResultWidget();
+	uint8_t* const resultWidget = ResolveCurrentResultWidget();
 	int32_t cursorSlotBefore = -1;
 	int32_t cursorPhysBefore = -1;
 	if (resultWidget != nullptr &&
@@ -1471,6 +1631,30 @@ void RankedListConnectionFilter::PollGameListAndApplyOrder()
 		row.rttFilter = *reinterpret_cast<const int16_t*>(row.node + 0x10a);
 		row.areaFilter = *reinterpret_cast<const int16_t*>(row.node + 0x5e);
 		row.netColor = *reinterpret_cast<const uint8_t*>(row.node + 0x74);
+		if (playerRooms)
+		{
+			row.sessionFlag = *reinterpret_cast<const int32_t*>(row.node + 0x64);
+			row.memberMax = *reinterpret_cast<const uint8_t*>(row.node + 0x6C);
+			row.members = *reinterpret_cast<const uint8_t*>(row.node + 0x6D);
+			wchar_t wideName[21] = {};
+			memcpy(wideName, row.node + 0x10, sizeof(wchar_t) * 20);
+			char utf8Name[64] = {};
+			if (WideCharToMultiByte(CP_UTF8, 0, wideName, -1, utf8Name, sizeof(utf8Name), nullptr, nullptr) > 0)
+			{
+				row.roomName = utf8Name;
+			}
+			// Keep the sort keys current: the comparator reads candidates.
+			for (LobbyCandidate& candidate : m_candidates)
+			{
+				if (row.steamId != 0 && candidate.ownerSteamId == row.steamId)
+				{
+					candidate.members = row.members;
+					candidate.memberMax = row.memberMax;
+					candidate.roomName = row.roomName;
+					break;
+				}
+			}
+		}
 
 		if (row.steamId != 0)
 		{
@@ -1536,12 +1720,14 @@ void RankedListConnectionFilter::PollGameListAndApplyOrder()
 	// cache stay untouched. Restores are the same mechanism in reverse: a
 	// peer no longer hidden simply stops being partitioned out, the count
 	// grows back, and their parked payload re-enters the visible region.
-	const bool filterEnabled = Settings::settingsIni.enableRankedListConnectionFilter;
+	// Reputation and room-liveness hides judge hosts and joins - ranked only.
+	const bool filterEnabled = !playerRooms && Settings::settingsIni.enableRankedListConnectionFilter;
 	// Network tier filter: 0 = All (off), 1-3 = "N and above", 4 = "4 only".
 	// Hides rows whose CURRENT Delay digit is below the floor. Rows whose RTT
 	// hasn't resolved yet (digit unknown) are shown - benefit of the doubt,
 	// they get hidden within ~400ms of the digit resolving if it's too low.
-	int networkFloor = Settings::settingsIni.rankedListNetworkFilter;
+	int networkFloor = playerRooms
+		? Settings::settingsIni.playerRoomListNetworkFilter : Settings::settingsIni.rankedListNetworkFilter;
 	if (networkFloor < 0 || networkFloor > 4)
 	{
 		networkFloor = 0;
@@ -1562,7 +1748,11 @@ void RankedListConnectionFilter::PollGameListAndApplyOrder()
 	// preemptively. Unresolved RTT (digit unknown) rows are shown - the
 	// game itself waits in "RMSR_CheckingRTT" rather than rejecting in
 	// that state.
-	const bool hideUnmet = Settings::settingsIni.hideUnmetRequirementRooms;
+	// Player rooms carry a single requirement, PLAYER_SESSION_FLAG & 0xF000
+	// (0-4), and the room-list join gate (FUN_004AC6C0 case 0x4A) rejects with
+	// SearchSelectError when our Delay digit is below it.
+	const bool hideUnmet = playerRooms
+		? Settings::settingsIni.playerRoomListHideUnmetRequirement : Settings::settingsIni.hideUnmetRequirementRooms;
 	std::vector<bool> hiddenAt(static_cast<size_t>(orig), false);
 	m_liveHiddenPeers.clear();
 	for (int32_t logical = 0; logical < orig; ++logical)
@@ -1600,10 +1790,11 @@ void RankedListConnectionFilter::PollGameListAndApplyOrder()
 			}
 			if (rowCandidate != nullptr)
 			{
-				if (m_brokenLobbies.find(rowCandidate->lobbyId) != m_brokenLobbies.end())
+				const auto brokenIt = m_brokenLobbies.find(rowCandidate->lobbyId);
+				if (brokenIt != m_brokenLobbies.end())
 				{
 					hide = true;
-					reason = HiddenReason::RoomBroken;
+					reason = brokenIt->second.stuck ? HiddenReason::RoomStuck : HiddenReason::RoomBroken;
 				}
 				else
 				{
@@ -1635,26 +1826,33 @@ void RankedListConnectionFilter::PollGameListAndApplyOrder()
 		if (!hide && !restoreExempt && hideUnmet && delayDigit >= 0)
 		{
 			int requiredDigit = 0;
-			if (row.rttFilter != 0)
+			if (playerRooms)
 			{
-				requiredDigit = (row.rttFilter >= 1 && row.rttFilter <= 4)
-					? row.rttFilter : 4;
+				requiredDigit = (row.sessionFlag & 0xF000) >> 12;
 			}
-			if (row.areaFilter == 1)
+			else
 			{
-				requiredDigit = (std::max)(requiredDigit, 2);
-			}
-			else if (row.areaFilter == 2)
-			{
-				requiredDigit = (std::max)(requiredDigit, 3);
+				if (row.rttFilter != 0)
+				{
+					requiredDigit = (row.rttFilter >= 1 && row.rttFilter <= 4)
+						? row.rttFilter : 4;
+				}
+				if (row.areaFilter == 1)
+				{
+					requiredDigit = (std::max)(requiredDigit, 2);
+				}
+				else if (row.areaFilter == 2)
+				{
+					requiredDigit = (std::max)(requiredDigit, 3);
+				}
 			}
 			if (delayDigit < requiredDigit)
 			{
 				hide = true;
 				reason = HiddenReason::Requirement;
-				LOG(1, "[RankedListFilter] requirement hide: %llu rttFilter=%d areaFilter=%d needs digit %d, ours %d\n",
+				LOG(1, "[RankedListFilter] requirement hide: %llu rttFilter=%d areaFilter=%d sessionFlag=0x%X needs digit %d, ours %d\n",
 					static_cast<unsigned long long>(row.steamId), static_cast<int>(row.rttFilter),
-					static_cast<int>(row.areaFilter), requiredDigit, delayDigit);
+					static_cast<int>(row.areaFilter), static_cast<unsigned>(row.sessionFlag), requiredDigit, delayDigit);
 			}
 		}
 		// NOTE: an earlier build refused to live-hide the row under the
@@ -1671,8 +1869,14 @@ void RankedListConnectionFilter::PollGameListAndApplyOrder()
 			info.reason = reason;
 			info.netColor = row.netColor;
 			info.delayDigit = delayDigit;
+			if (playerRooms)
+			{
+				info.members = row.members;
+				info.memberMax = row.memberMax;
+				info.name = row.roomName;
+			}
 			const auto verdictIt = m_verdicts.find(row.steamId);
-			if (verdictIt != m_verdicts.end() && !verdictIt->second.lastKnownName.empty())
+			if (info.name.empty() && verdictIt != m_verdicts.end() && !verdictIt->second.lastKnownName.empty())
 			{
 				info.name = verdictIt->second.lastKnownName;
 			}
@@ -1979,12 +2183,32 @@ void RankedListConnectionFilter::PollGameListAndApplyOrder()
 		{
 			delay = it->second.gameTier;
 		}
-		char part[96];
-		// req=rtt/area: the host's RANK_RTT_FILTER / RANK_AREA_FILTER words,
-		// so a "requirements are not met" popup on a shown row can be
-		// diagnosed from the log.
-		snprintf(part, sizeof(part), " #%d %s(delay=%d req=%d/%d)", slot, name, delay,
-			static_cast<int>(shownRow.rttFilter), static_cast<int>(shownRow.areaFilter));
+		char part[128];
+		if (playerRooms)
+		{
+			// Only steamId follows a row through the partition swaps, so the
+			// room's own fields come from its candidate.
+			const LobbyCandidate* room = nullptr;
+			for (const LobbyCandidate& candidate : m_candidates)
+			{
+				if (candidate.ownerSteamId == steamId)
+				{
+					room = &candidate;
+					break;
+				}
+			}
+			snprintf(part, sizeof(part), " #%d \"%s\" host=%s(delay=%d players=%d/%d)", slot,
+				room != nullptr ? room->roomName.c_str() : "", name, delay,
+				room != nullptr ? room->members : -1, room != nullptr ? room->memberMax : -1);
+		}
+		else
+		{
+			// req=rtt/area: the host's RANK_RTT_FILTER / RANK_AREA_FILTER words,
+			// so a "requirements are not met" popup on a shown row can be
+			// diagnosed from the log.
+			snprintf(part, sizeof(part), " #%d %s(delay=%d req=%d/%d)", slot, name, delay,
+				static_cast<int>(shownRow.rttFilter), static_cast<int>(shownRow.areaFilter));
+		}
 		orderDump += part;
 	}
 	LOG(1, "[RankedListFilter] live order applied (%d shown, %d hidden live):%s\n",
@@ -2029,6 +2253,11 @@ bool RankedListConnectionFilter::ShouldHidePeer(uint64_t steamId, unsigned long 
 
 void RankedListConnectionFilter::SortShownCandidates(std::vector<const LobbyCandidate*>* shown, bool logOrder) const
 {
+	if (m_listKind == RoomListKind::PlayerRooms)
+	{
+		SortPlayerRoomCandidates(shown);
+		return;
+	}
 	const int mode = Settings::settingsIni.rankedListSortMode;
 	if (shown == nullptr || shown->size() < 2 ||
 		mode <= RankedListSortMode_Default || mode >= RankedListSortMode_COUNT)
@@ -2256,8 +2485,117 @@ void RankedListConnectionFilter::SortShownCandidates(std::vector<const LobbyCand
 	LOG(1, "[RankedListFilter] sort order (mode=%d):%s\n", mode, orderDump.c_str());
 }
 
+void RankedListConnectionFilter::SortPlayerRoomCandidates(std::vector<const LobbyCandidate*>* shown) const
+{
+	// enum: PlayerRoomListSortMode_ (same order as the window's labels).
+	const int mode = Settings::settingsIni.playerRoomListSortMode;
+	if (shown == nullptr || shown->size() < 2 ||
+		mode <= PlayerRoomListSortMode_Default || mode >= PlayerRoomListSortMode_COUNT)
+	{
+		return;
+	}
+
+	struct Key
+	{
+		bool known = false;
+		long long number = 0;
+		std::string text;
+	};
+	const auto keyOf = [this, mode](const LobbyCandidate* room) -> Key
+	{
+		Key key;
+		switch (mode)
+		{
+		case PlayerRoomListSortMode_BestConnection:
+		case PlayerRoomListSortMode_WorstConnection:
+		{
+			// The game's own measured RTT to the host (node+0x78), the value
+			// behind the row's Delay glyph. The 600-frame re-ping keeps it fresh.
+			const auto it = m_verdicts.find(room->ownerSteamId);
+			if (it != m_verdicts.end() && it->second.gameRttMs >= 0)
+			{
+				key.known = true;
+				key.number = it->second.gameRttMs;
+			}
+			break;
+		}
+		case PlayerRoomListSortMode_MostPlayers:
+		case PlayerRoomListSortMode_FewestPlayers:
+			key.known = room->members >= 0;
+			key.number = room->members;
+			break;
+		case PlayerRoomListSortMode_LargestRoom:
+		case PlayerRoomListSortMode_SmallestRoom:
+			key.known = room->memberMax > 0;
+			key.number = room->memberMax;
+			break;
+		default:
+		{
+			// The name the row shows: the room's own name, or the host's when
+			// the room has none.
+			const std::string& name = room->roomName.empty() ? room->ownerName : room->roomName;
+			key.known = !name.empty();
+			key.text = name;
+			std::transform(key.text.begin(), key.text.end(), key.text.begin(),
+				[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			break;
+		}
+		}
+		return key;
+	};
+
+	const bool descending =
+		mode == PlayerRoomListSortMode_WorstConnection ||
+		mode == PlayerRoomListSortMode_MostPlayers ||
+		mode == PlayerRoomListSortMode_LargestRoom ||
+		mode == PlayerRoomListSortMode_NameZA;
+	const bool textual = mode == PlayerRoomListSortMode_NameAZ || mode == PlayerRoomListSortMode_NameZA;
+
+	std::vector<std::pair<Key, const LobbyCandidate*>> entries;
+	entries.reserve(shown->size());
+	for (const LobbyCandidate* const room : *shown)
+	{
+		entries.emplace_back(keyOf(room), room);
+	}
+	// Unknown keys sink to the end in their original order, whatever the
+	// direction - an unmeasured room is not the "worst connection".
+	std::stable_sort(entries.begin(), entries.end(),
+		[descending, textual](const std::pair<Key, const LobbyCandidate*>& a, const std::pair<Key, const LobbyCandidate*>& b)
+		{
+			if (a.first.known != b.first.known)
+			{
+				return a.first.known;
+			}
+			if (!a.first.known)
+			{
+				return false;
+			}
+			if (textual)
+			{
+				return descending ? (b.first.text < a.first.text) : (a.first.text < b.first.text);
+			}
+			return descending ? (b.first.number < a.first.number) : (a.first.number < b.first.number);
+		});
+
+	shown->clear();
+	for (const auto& entry : entries)
+	{
+		shown->push_back(entry.second);
+	}
+}
+
 void RankedListConnectionFilter::SortHiddenPeers(std::vector<HiddenPeerInfo>* peers) const
 {
+	if (m_listKind == RoomListKind::PlayerRooms)
+	{
+		// The hidden-rooms popup is short; name order is enough there.
+		if (peers != nullptr)
+		{
+			std::stable_sort(peers->begin(), peers->end(),
+				[](const HiddenPeerInfo& a, const HiddenPeerInfo& b) { return _stricmp(a.name.c_str(), b.name.c_str()) < 0; });
+		}
+		return;
+	}
 	const int mode = Settings::settingsIni.rankedListSortMode;
 	if (peers == nullptr || peers->size() < 2 ||
 		mode <= RankedListSortMode_Default || mode >= RankedListSortMode_COUNT)
@@ -2390,6 +2728,13 @@ void RankedListConnectionFilter::BuildCompactedListAndDeliver(const char* reason
 	// without a refresh.
 	for (const LobbyCandidate& candidate : m_candidates)
 	{
+		// An orphaned ranked lobby can never be joined (its host is gone) and shows up as a
+		// duplicate of that host's new lobby, so it is left out of the list the game gets. Not a
+		// reversible live-pass hide like the rest: nothing about it can come back.
+		if (candidate.orphaned && m_listKind == RoomListKind::Ranked)
+		{
+			continue;
+		}
 		shownCandidates.push_back(&candidate);
 		if (candidate.ownerSteamId != 0 && !candidate.ownerName.empty())
 		{
@@ -2405,9 +2750,11 @@ void RankedListConnectionFilter::BuildCompactedListAndDeliver(const char* reason
 
 	m_lastShownCount = m_reachableLobbies.size();
 	m_lastHiddenCount = 0; // live pass recomputes both within ~400ms
-	LOG(1, "[RankedListFilter] delivering (%s): %zu lobbies (full list, live pass filters), sortMode=%d\n",
+	LOG(1, "[RankedListFilter] delivering %s list (%s): %zu lobbies (full list, live pass filters), sortMode=%d\n",
+		m_listKind == RoomListKind::PlayerRooms ? "player room" : "ranked",
 		reason, m_reachableLobbies.size(),
-		Settings::settingsIni.rankedListSortMode);
+		m_listKind == RoomListKind::PlayerRooms
+			? Settings::settingsIni.playerRoomListSortMode : Settings::settingsIni.rankedListSortMode);
 
 	m_hasRemapResult = true;
 	m_pipelineState = PipelineState::Idle;
@@ -2490,8 +2837,19 @@ void RankedListConnectionFilter::OnSteamCallbacksPump()
 	PollLobbyLiveness();
 
 	// Periodic whole-list reachability recheck - hidden entries included, so
-	// recovered peers get restored live (see kListRecheckIntervalMs).
-	if (m_hasRemapResult && !m_candidates.empty() && IsPipelineActive())
+	// recovered peers get restored live (see kListRecheckIntervalMs). Only on
+	// the ranked menu (network task 4): the candidates are the last list seen,
+	// and 2026-10-09 it kept opening P2P sessions to unreachable strangers
+	// every 15-30 s through ten minutes of matches, including hosts whose
+	// lobby had already closed.
+	bool onRankedMenu = false;
+	{
+		const uintptr_t moduleBase = reinterpret_cast<uintptr_t>(GetBbcfBaseAdress());
+		const int32_t* const task = moduleBase != 0
+			? reinterpret_cast<const int32_t*>(moduleBase + kRankedNetworkStructRva) : nullptr;
+		onRankedMenu = task != nullptr && !IsBadReadPtr(task, sizeof(int32_t)) && *task == 4;
+	}
+	if (m_hasRemapResult && !m_candidates.empty() && IsPipelineActive() && onRankedMenu)
 	{
 		const unsigned long long now = GetTickCount64();
 		if (m_lastListRecheckTickMs == 0)
@@ -2557,9 +2915,34 @@ bool RankedListConnectionFilter::TryGetRemappedLobby(int index, uint64_t* outLob
 
 void RankedListConnectionFilter::OnJoinLobbyAttempt(uint64_t lobbyId, uint64_t lobbyOwnerSteamId)
 {
+	// Only ranked joins are judged. A player room (room list, invite link) has
+	// spectators and a running match by design, so neither its slot layout nor
+	// a back-out says anything about the host's reachability.
+	if (!IsInRankedNetworkFlow())
+	{
+		LOG(1, "[RankedListFilter] join outside the ranked screens: lobby=%llu owner=%llu - not tracked\n",
+			static_cast<unsigned long long>(lobbyId),
+			static_cast<unsigned long long>(lobbyOwnerSteamId));
+		m_pendingLobbyId = 0;
+		m_pendingConnectionTarget = 0;
+		m_pendingJoinTickMs = 0;
+		return;
+	}
+
 	m_pendingLobbyId = lobbyId;
 	m_pendingConnectionTarget = lobbyOwnerSteamId;
 	m_pendingJoinTickMs = GetTickCount64();
+	m_pendingRefusal = 0;
+	m_pendingPreJoinMembers = -1;
+	m_pendingPreJoinMax = 0;
+	{
+		const auto livenessIt = m_lobbyLiveness.find(lobbyId);
+		if (livenessIt != m_lobbyLiveness.end() && livenessIt->second.known && livenessIt->second.exists)
+		{
+			m_pendingPreJoinMembers = livenessIt->second.members;
+			m_pendingPreJoinMax = livenessIt->second.memberMax > 0 ? livenessIt->second.memberMax : 2;
+		}
+	}
 
 	// Layer-3 instrumentation: the exact pre-join matchmaking state, so every
 	// failure that follows can be discriminated post-mortem from the log.
@@ -2637,8 +3020,39 @@ void RankedListConnectionFilter::OnLobbyEnter(LobbyEnter_t* pParam)
 	NotifyConnectionAttemptFailed(reason);
 }
 
+void RankedListConnectionFilter::OnHostRefusedJoin(uint64_t hostSteamId, int reason)
+{
+	if (hostSteamId != 0 && hostSteamId == m_pendingConnectionTarget && m_pendingLobbyId != 0)
+	{
+		m_pendingRefusal = reason;
+	}
+}
+
 void RankedListConnectionFilter::OnLeaveLobby(uint64_t lobbyId)
 {
+	if (lobbyId != 0 && lobbyId == m_pendingLobbyId && m_pendingConnectionTarget != 0 && m_pendingRefusal != 0)
+	{
+		// The host answered, so the connection worked: this is never "unreachable". A full
+		// room is only suspicious when Steam showed a free slot before we joined - that is the
+		// stuck room (Lobby.md: a room snapshot from an old host replaced theirs, and their
+		// game now counts a player who is gone). It stays hidden as long as that lobby is
+		// listed; the hidden-players popup can restore it.
+		const bool fullRefusal = m_pendingRefusal >= 2 && m_pendingRefusal <= 4;
+		const bool hadFreeSlot = m_pendingPreJoinMembers >= 0 && m_pendingPreJoinMembers < m_pendingPreJoinMax;
+		LOG(1, "[RankedListFilter] join outcome: host refused (0x34 reason %d), lobby had %d/%d before the join\n",
+			m_pendingRefusal, m_pendingPreJoinMembers, m_pendingPreJoinMax);
+		if (fullRefusal && hadFreeSlot)
+		{
+			MarkLobbyBroken(lobbyId, m_pendingConnectionTarget,
+				"stuck room: its game refused the join as full while its lobby had a free slot");
+			m_brokenLobbies[lobbyId].stuck = true;
+		}
+		m_pendingLobbyId = 0;
+		m_pendingConnectionTarget = 0;
+		m_pendingJoinTickMs = 0;
+		m_pendingRefusal = 0;
+		return;
+	}
 	if (lobbyId != 0 && lobbyId == m_pendingLobbyId && m_pendingConnectionTarget != 0)
 	{
 		const unsigned long long now = GetTickCount64();
@@ -2930,10 +3344,25 @@ void RankedListConnectionFilter::GetLastListCounts(size_t* outShown, size_t* out
 
 bool RankedListConnectionFilter::IsPipelineActive() const
 {
-	return Settings::settingsIni.enableRankedListConnectionFilter ||
-		Settings::settingsIni.rankedListSortMode != RankedListSortMode_Default ||
-		Settings::settingsIni.rankedListNetworkFilter != 0 ||
-		Settings::settingsIni.hideUnmetRequirementRooms;
+	return IsPipelineActiveFor(m_listKind);
+}
+
+bool RankedListConnectionFilter::IsPipelineActiveFor(RoomListKind kind)
+{
+	switch (kind)
+	{
+	case RoomListKind::Ranked:
+		return Settings::settingsIni.enableRankedListConnectionFilter ||
+			Settings::settingsIni.rankedListSortMode != RankedListSortMode_Default ||
+			Settings::settingsIni.rankedListNetworkFilter != 0 ||
+			Settings::settingsIni.hideUnmetRequirementRooms;
+	case RoomListKind::PlayerRooms:
+		return Settings::settingsIni.playerRoomListSortMode != PlayerRoomListSortMode_Default ||
+			Settings::settingsIni.playerRoomListNetworkFilter != 0 ||
+			Settings::settingsIni.playerRoomListHideUnmetRequirement;
+	default:
+		return false;
+	}
 }
 
 int RankedListConnectionFilter::CountPopulatedGameRows() const
@@ -3211,6 +3640,38 @@ void RankedListConnectionFilter::DiagnosticLogRankedListMgrSlot() const
 		mgr, vtable, rowCount, m_lastShownCount, tierDump.c_str()));
 }
 
+bool RankedListConnectionFilter::IsListOpen(RoomListKind kind)
+{
+	if (kind == RoomListKind::Ranked)
+	{
+		return IsLobbyListLikelyOpen();
+	}
+	if (kind != RoomListKind::PlayerRooms || g_gameVals.pGameState == nullptr ||
+		*g_gameVals.pGameState != GameState_MainMenu)
+	{
+		return false;
+	}
+	const uintptr_t moduleBase = reinterpret_cast<uintptr_t>(GetBbcfBaseAdress());
+	if (moduleBase == 0)
+	{
+		return false;
+	}
+	const uint8_t* const network = reinterpret_cast<const uint8_t*>(moduleBase + kRankedNetworkStructRva);
+	if (IsBadReadPtr(network, 0x08))
+	{
+		return false;
+	}
+	if (*reinterpret_cast<const int32_t*>(network) != kNetTaskPlayerMatch)
+	{
+		return false;
+	}
+	// The room list and the dialogs/join drawn over it. 0x49 (searching) is
+	// left out: the list is empty then and the window would only flicker.
+	const int32_t sub = *reinterpret_cast<const int32_t*>(network + 0x04);
+	return sub == kPlayerMatchRoomList || sub == kPlayerMatchRequirementDialog ||
+		sub == kPlayerMatchJoining || sub == kPlayerMatchJoinErrorDialog;
+}
+
 bool RankedListConnectionFilter::IsLobbyListLikelyOpen()
 {
 	const unsigned long long now = GetTickCount64();
@@ -3373,6 +3834,18 @@ void RankedListConnectionFilter::InspectRoomAfterJoin()
 	}
 	m_roomInspectedLobbyId = m_pendingLobbyId;
 
+	// Second gate behind OnJoinLobbyAttempt's: the room itself must be a ranked
+	// room. In a player room a joiner landing past the match pair is just a
+	// spectator - flagging it (2026-09-30, Karren) also closed the P2P session
+	// with the host we were still sitting with, and the room rendered empty.
+	RoomType roomType = RoomType_Ranked;
+	if (!g_interfaces.pRoomManager->TryGetRoomType(&roomType) || roomType != RoomType_Ranked)
+	{
+		LOG(1, "[RankedListFilter] room after join is not ranked (type 0x%02X) - stale-room check skipped\n",
+			static_cast<unsigned int>(roomType));
+		return;
+	}
+
 	const unsigned long long now = GetTickCount64();
 	const unsigned long long sinceJoinMs = m_pendingJoinTickMs != 0 ? now - m_pendingJoinTickMs : 0ull;
 
@@ -3395,11 +3868,13 @@ void RankedListConnectionFilter::InspectRoomAfterJoin()
 
 	const uint64_t lobbyId = m_pendingLobbyId;
 	const uint64_t owner = m_pendingConnectionTarget;
-	MarkLobbyBroken(lobbyId, owner, reason);
-	MarkUnreachable(owner, reason);
-
 	const bool autoLeave = Settings::settingsIni.rankedStaleRoomAutoLeave &&
 		g_interfaces.pSteamMatchmakingWrapper != nullptr;
+	MarkLobbyBroken(lobbyId, owner, reason);
+	// We are still in the host's room until the player cancels (or the auto
+	// leave below runs); closing the P2P session here would cut the room's
+	// traffic out from under the game while it is still on screen.
+	MarkUnreachable(owner, reason, autoLeave);
 	if (g_notificationBar != nullptr)
 	{
 		g_notificationBar->AddNotification(autoLeave

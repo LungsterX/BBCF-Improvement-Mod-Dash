@@ -1,6 +1,9 @@
 #include "url_downloader.h"
 
 #include "Core/utils.h"
+#include "Core/info.h"
+#include "Core/Settings.h"
+#include <vector>
 #include "Overlay/Logger/ImGuiLogger.h"
 
 #include <wininet.h>
@@ -255,4 +258,79 @@ int UploadReplayBinary() {
         responseBody.c_str());
     return 0;
 }
-	
+
+
+// Sends the loaded replay (64 KiB, read only) to the Dash Button replay database. The server reads
+// the players, characters and recorder from the file itself; the only extra thing sent is the mod version.
+int UploadDashReplayBinary() {
+    const std::string host = Settings::settingsIni.dashReplayHost;
+    const std::string endpoint = Settings::settingsIni.dashReplayEndpoint;
+    const int port = Settings::settingsIni.dashReplayPort;
+    const bool tls = Settings::settingsIni.dashReplayUseTls;
+
+    auto fail = [&](const char* what, DWORD err) {
+        g_imGuiLogger->Log("[error] UploadDashReplayBinary failed. %s\n\thost: '%s'\n\tendpoint: '%s'\n\tport: %d\n\ttls: %d\n\t%s\n",
+            what, host.c_str(), endpoint.c_str(), port, (int)tls, FormatWindowsError(what, err).c_str());
+        return (int)err;
+    };
+
+    char* file_data_in_mem = (char*)((int)GetBbcfBaseAdress() + 0x11B0348);
+    if (!*file_data_in_mem)
+        return 1;
+    const DWORD fileSize = 0x10000; // all replays are 64 KiB
+    std::vector<BYTE> fileData(fileSize);
+    memcpy(fileData.data(), file_data_in_mem, fileSize);
+
+    CA2W wHost(host.c_str());
+    CA2W wEndpoint(endpoint.c_str());
+    HINTERNET hInternet = InternetOpen(L"im", INTERNET_OPEN_TYPE_DIRECT, NULL, NULL, 0);
+    if (!hInternet)
+        return fail("Failed to open internet session.", GetLastError());
+    HINTERNET hConnect = InternetConnect(hInternet, wHost, (INTERNET_PORT)port, NULL, NULL, INTERNET_SERVICE_HTTP, 0, 0);
+    if (!hConnect) {
+        DWORD e = GetLastError();
+        InternetCloseHandle(hInternet);
+        return fail("Failed to connect.", e);
+    }
+    HINTERNET hRequest = HttpOpenRequest(hConnect, L"POST", wEndpoint, NULL, NULL, NULL, tls ? INTERNET_FLAG_SECURE : 0, 0);
+    if (!hRequest) {
+        DWORD e = GetLastError();
+        InternetCloseHandle(hConnect);
+        InternetCloseHandle(hInternet);
+        return fail("Failed to open HTTP request.", e);
+    }
+
+    CA2W wHeaders((std::string("Content-Type: application/octet-stream\r\nX-BBCF-Mod-Version: ") + MOD_VERSION + "\r\n").c_str());
+    HttpAddRequestHeaders(hRequest, wHeaders, (DWORD)wcslen(wHeaders), HTTP_ADDREQ_FLAG_REPLACE | HTTP_ADDREQ_FLAG_ADD);
+
+    if (!HttpSendRequest(hRequest, NULL, 0, fileData.data(), fileSize)) {
+        DWORD e = GetLastError();
+        InternetCloseHandle(hRequest);
+        InternetCloseHandle(hConnect);
+        InternetCloseHandle(hInternet);
+        return fail("Failed to send request.", e);
+    }
+
+    DWORD statusCode = 0;
+    DWORD statusCodeSize = sizeof(statusCode);
+    HttpQueryInfo(hRequest, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &statusCode, &statusCodeSize, NULL);
+    std::string responseBody;
+    char responseBuffer[2048];
+    DWORD bytesRead = 0;
+    while (InternetReadFile(hRequest, responseBuffer, sizeof(responseBuffer) - 1, &bytesRead) && bytesRead) {
+        responseBuffer[bytesRead] = 0;
+        responseBody += responseBuffer;
+    }
+    InternetCloseHandle(hRequest);
+    InternetCloseHandle(hConnect);
+    InternetCloseHandle(hInternet);
+
+    if (statusCode < 200 || statusCode >= 300) {
+        g_imGuiLogger->Log("[error] UploadDashReplayBinary failed. Server rejected the upload.\n\thost: '%s'\n\tHTTP status: %d\n\tresponse body: %s\n",
+            host.c_str(), statusCode, responseBody.c_str());
+        return statusCode;
+    }
+    g_imGuiLogger->Log("[Upload] Dash Button replay uploaded.\n\thost: '%s'\n\tHTTP status: %d\n\tresponse body: %s\n",
+        host.c_str(), statusCode, responseBody.c_str());
+    return 0;
+}

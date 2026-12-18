@@ -10,6 +10,7 @@
 #include "Overlay/imgui_utils.h"
 #include "Overlay/WindowContainer/WindowContainer.h"
 #include "Overlay/Window/Ranked/RankedProgressWindow.h"
+#include "Overlay/Window/PerfStatsWindow.h"
 #include "Overlay/Window/ScrWindow.h"
 #include "Network/LobbyAvatarManager.h"
 #include "Network/ProfileBlobSeal.h"
@@ -26,9 +27,11 @@ namespace MainMenu
 		// affects the person changing it - it shifts rollback onto the opponent and onto
 		// spectators. The reasoning, and the byte this writes, are in
 		// src/Game/OnlineInputDelay.h; do not widen the range here without reading it.
-		void DrawOnlineInputDelay()
+		void DrawOnlineInputDelayImpl(bool anchor)
 		{
-			Anchor(Online_InputDelay);
+			// The F2 window draws this same control; it has no page to scroll to.
+			if (anchor)
+				Anchor(Online_InputDelay);
 
 			const bool available = OnlineInputDelay::IsAvailable();
 			const bool belowStock = OnlineInputDelay::BelowStockAllowed();
@@ -91,6 +94,19 @@ namespace MainMenu
 			}
 		}
 
+		// Same window as the ranked list's, with its own settings.
+		void DrawPlayerRoomListToggle()
+		{
+			ImGui::HorizontalSpacing();
+			bool show = Settings::settingsIni.showPlayerRoomListFilterWindow;
+			if (ImGui::CheckboxWrapped(L("Show player room list config window").c_str(), &show))
+			{
+				Settings::settingsIni.showPlayerRoomListFilterWindow = show;
+				Settings::changeSetting("ShowPlayerRoomListFilterWindow", show ? "1" : "0");
+			}
+			ImGui::ShowHelpMarkerSameLine(L("Automatically opens a window while the player room list is on screen, with sorting (connection, player count, room size, name) and filters for that list. It keeps its own settings, separate from the ranked list's. Closing that window is the same as unchecking this.").c_str());
+		}
+
 		void DrawAvatar()
 		{
 			if (g_gameVals.playerAvatarAddr == NULL && g_gameVals.playerAvatarColAddr == NULL
@@ -144,6 +160,12 @@ namespace MainMenu
 		}
 	}
 
+	// The F2 window (RoomWindow) shows the same slider, so it behaves identically in both places.
+	void DrawOnlineInputDelayControl()
+	{
+		DrawOnlineInputDelayImpl(false);
+	}
+
 	void DrawOnlinePage(const PageContext& ctx)
 	{
 		ScrWindow* scr = ctx.container->GetWindow<ScrWindow>(WindowType_Scr);
@@ -166,18 +188,28 @@ namespace MainMenu
 			DrawRankedMatchesMainMenuSection();
 		}
 
-		const bool inRoom = g_interfaces.pRoomManager && g_interfaces.pRoomManager->IsRoomFunctional();
-
-		GroupLabel(Online_RoomSettings, inRoom);
-		if (scr)
+		// Room settings and the avatar live in here, so a search that lands on either has
+		// to open the section first or the jump has nothing to scroll to.
+		if (IsFocusPending(Online_RoomSettings) || IsFocusPending(Online_Avatar))
+			ImGui::SetNextItemOpen(true);
+		if (BeginSection(Online_PlayerRooms))
 		{
-			ImGui::HorizontalSpacing();
-			scr->DrawRoomSettingsBody();
-		}
+			DrawPlayerRoomListToggle();
 
-		ImGui::VerticalSpacing(4);
-		GroupLabel(Online_Avatar, g_gameVals.playerAvatarAddr != NULL);
-		DrawAvatar();
+			const bool inRoom = g_interfaces.pRoomManager && g_interfaces.pRoomManager->IsRoomFunctional();
+
+			ImGui::VerticalSpacing(4);
+			GroupLabel(Online_RoomSettings, inRoom);
+			if (scr)
+			{
+				ImGui::HorizontalSpacing();
+				scr->DrawRoomSettingsBody();
+			}
+
+			ImGui::VerticalSpacing(4);
+			GroupLabel(Online_Avatar, g_gameVals.playerAvatarAddr != NULL);
+			DrawAvatar();
+		}
 
 		ImGui::VerticalSpacing(8);
 		ImGui::Separator();
@@ -194,6 +226,15 @@ namespace MainMenu
 		ImGui::ShowHelpMarkerSameLine(L("Turn this off if your game crashes when you search for a ranked match from training mode. It only stops other players' custom colours from loading; yours are unaffected. This is a stopgap, not the real fix.").c_str());
 
 		ImGui::VerticalSpacing(8);
-		DrawOnlineInputDelay();
+		DrawOnlineInputDelayImpl(true);
+
+		ImGui::VerticalSpacing(8);
+		Anchor(Online_Performance);
+		if (ImGui::Button(L("Show PC & connection stats").c_str()))
+		{
+			if (PerfStatsWindow* stats = ctx.container->GetWindow<PerfStatsWindow>(WindowType_PerfStats))
+				stats->OpenFocused();
+		}
+		ImGui::ShowHelpMarkerSameLine(L("Opens the PC & connection stats window (also Ctrl+F2): how fast each PC runs the game, the ping, and who is causing any lag - for players and spectators. The other side's numbers need them to run this mod too.").c_str());
 	}
 }

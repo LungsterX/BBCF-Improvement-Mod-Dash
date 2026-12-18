@@ -1,4 +1,8 @@
 ﻿#include "WindowManager.h"
+#include "Core/LaaStress.h"
+#include "Core/TestProbes.h"
+#include "Core/LaaRedirect.h"
+#include "Input/LocalInputManager.h"
 
 #include "Branding.h"
 #include "Palette/PaletteThumbnails.h"
@@ -15,6 +19,9 @@
 #include "Window/NetworkSquareColorWindow.h"
 #include "Window/ScrWindow.h"
 #include "Window/Ranked/RankedProgressWindow.h"
+#include "Window/RoomWindow.h"
+#include "Window/PerfStatsWindow.h"
+#include "Window/ConnectionIcons.h"
 #include "Window/UnlimitedPlaybackWindow.h"
 #include "Window/WinePopupWindow.h"
 
@@ -27,6 +34,7 @@
 #include "Game/FrameStallWatchdog.h"
 #include "Network/LobbyAvatarManager.h"
 #include "Network/LobbyLinkManager.h"
+#include "Game/NetplayArenaKeeper.h"
 #include "Game/ReplayTakeover/ReplayTakeoverFeatureFlags.h"
 
 #if BBCF_ENABLE_UNLIMITED_REPLAY_TAKEOVER
@@ -487,6 +495,8 @@ bool WindowManager::Initialize(void* hwnd, IDirect3DDevice9* device)
 	PaletteEditorWindow::RegisterLayoutSettings();
 	MainMenu::RegisterLayoutSettings();
 	ReplayExtras::RegisterLayoutSettings();
+	RoomWindow::RegisterLayoutSettings();
+	PerfStatsWindow::RegisterLayoutSettings();
 
 	m_initialized = ImGui_ImplWin32_Init(hwnd) && ImGui_ImplDX9_Init(device);
 	if (!m_initialized)
@@ -568,7 +578,13 @@ bool WindowManager::Initialize(void* hwnd, IDirect3DDevice9* device)
 	}
 	else
 	{
-		ImGui::GetIO().Fonts->AddFontDefault();
+		// 13 is the size AddFontDefault picks by itself; passing it explicitly is what lets the
+		// Unicode font below merge in at its own size. Left implicit, ImGui 1.92 asserts in
+		// AddFont (imgui_draw.cpp "Cannot use MergeMode with an explicit reference size"), which
+		// aborted every Debug build at boot. Renders the same: the flag only feeds that assert.
+		ImFontConfig defaultConfig;
+		defaultConfig.SizePixels = 13.0f;
+		ImGui::GetIO().Fonts->AddFontDefault(&defaultConfig);
 	}
 
 	// Add Unicode font
@@ -635,6 +651,12 @@ bool WindowManager::Initialize(void* hwnd, IDirect3DDevice9* device)
 	if (Settings::settingsIni.allowPaletteDownloads == -1)
 	{
 		m_windowContainer->GetWindow(WindowType_PaletteSharePopup)->Open();
+	}
+
+	if (LaaRedirect::ShouldAsk())
+	{
+		m_windowContainer->GetWindow(WindowType_LargeAddressPopup)->Open();
+		LOG(1, "[LAA] Asking whether to run in 4 GB mode.\n");
 	}
 
 
@@ -840,7 +862,21 @@ void WindowManager::Render()
 		// real change, so this is a comparison per frame and two writes per mode transition.
 		const bool inReplayTheater =
 			g_gameVals.pGameMode && *g_gameVals.pGameMode == GameMode_ReplayTheater;
-		ReplayPauseHud::SetEnabled(wanted != 0 && inReplayTheater);
+
+		// Training has its own switch. The same branches are patched; the two settings only
+		// decide in which mode that is allowed to happen.
+		const bool inTraining =
+			g_gameVals.pGameMode && *g_gameVals.pGameMode == GameMode_Training;
+		const bool wantedTraining = Settings::settingsIni.showHudWhenTrainingPaused;
+		static int s_loggedTraining = -1;
+		if ((wantedTraining ? 1 : 0) != s_loggedTraining)
+		{
+			s_loggedTraining = wantedTraining ? 1 : 0;
+			LOG(2, "[HUD] keep-the-input-display-while-paused in Training is now %s\n",
+				wantedTraining ? "ON" : "off");
+		}
+
+		ReplayPauseHud::SetEnabled((wanted != 0 && inReplayTheater) || (wantedTraining && inTraining));
 	}
 
 	if (g_interfaces.pSteamApiHelper->IsSteamOverlayActive())
@@ -881,6 +917,24 @@ void WindowManager::Render()
 	else
 	{
 		SetDisplaySizeOverride(0.0f, 0.0f);
+	}
+
+	// Keys whose release the Steam overlay swallowed (its Shift+Tab) stay "held" in ImGui forever,
+	// and a held Shift+Tab makes ImGui cycle focus through every widget at key-repeat rate. The game
+	// side of the same problem is handled in the local input system (c5f6337); this is the overlay's.
+	int releasedVks[8] = {};
+	const int releasedKeys = ImGui_ImplWin32_ReleaseKeysNotHeld(releasedVks, 8);
+	if (releasedKeys > 0)
+	{
+		char list[64] = {};
+		for (int i = 0; i < releasedKeys && i < 8; ++i)
+		{
+			char one[8];
+			sprintf_s(one, "%s0x%02X", i ? "," : "", releasedVks[i]);
+			strcat_s(list, one);
+		}
+		LOG(1, "[OverlayInput] released %d key(s) [%s] the overlay still held but Windows has reported "
+			"up for 200 ms (their release never arrived, e.g. eaten by the Steam overlay)\n", releasedKeys, list);
 	}
 
 	ImGui_ImplWin32_NewFrame();
@@ -925,6 +979,7 @@ void WindowManager::Render()
 	UnlimitedPlaybackManager::Instance().RunDeferredSetup();
 	DrawRankedProgressOverlayStandalone();
 	DrawNetworkSquareColorProgressStandalone();
+	DrawConnectionIconsStandalone(m_windowContainer->GetWindow(WindowType_Main)->IsOpen());
 	DrawUnlimitedPlaybackLoopSetupIndicatorStandalone();
 	DrawSaveStateSetupDelayStandalone();
 #if BBCF_ENABLE_UNLIMITED_REPLAY_TAKEOVER
@@ -953,6 +1008,12 @@ void WindowManager::HandleButtons()
 	// Gating (window focus, typing into an overlay text field) lives inside it.
 	HotkeyManager::Update();
 
+	// Keeps device state and the Controllers page live while the game is not ticking its
+	// controllers (loading screens); the game's own update polls first when it is, so this is
+	// usually a no-op. Keyboards stop reaching the game while an overlay text box has focus.
+	LocalInput::Manager::Get().SetOverlayWantsKeyboard(ImGui::GetIO().WantTextInput);
+	LocalInput::Manager::Get().Tick(false);
+
 	// Save states and the replay-takeover load used to read their hotkeys from inside the
 	// buttons that trigger them, on mod-menu pages. That made a bind work only while the
 	// menu was open on the right page. Polled here with everything else instead.
@@ -980,6 +1041,55 @@ void WindowManager::HandleButtons()
 	if (HotkeyManager::WasPressed(HotkeyManager::Hotkey_ToggleOnlineWindow))
 	{
 		m_windowContainer->GetWindow(WindowType_Room)->ToggleOpen();
+	}
+
+	// Z toggles Input History the same way its menu checkbox does (PageOverlays.cpp's
+	// DrawFrameHistory): flip the persisted "enabled" setting and Open()/Close() the window
+	// to match, rather than a plain ToggleOpen(). That keeps the checkbox in sync with
+	// whatever the hotkey just did.
+	if (HotkeyManager::WasPressed(HotkeyManager::Hotkey_ToggleFrameHistory))
+	{
+		const bool isOpen = !Settings::settingsIni.frameHistoryEnabled;
+		Settings::settingsIni.frameHistoryEnabled = isOpen;
+		Settings::changeSetting("FrameHistoryEnabled", isOpen ? "1" : "0");
+
+		IWindow* frameHistoryWindow = m_windowContainer->GetWindow(WindowType_FrameHistory);
+		if (isOpen)
+			frameHistoryWindow->Open();
+		else
+			frameHistoryWindow->Close();
+	}
+
+	// Combo Data has no persisted "enabled" setting - same plain ToggleOpen() its own menu
+	// button uses (ScrWindow::DrawComboDataButton).
+	if (HotkeyManager::WasPressed(HotkeyManager::Hotkey_ToggleComboData))
+	{
+		m_windowContainer->GetWindow(WindowType_ComboData)->ToggleOpen();
+	}
+
+	// The hitbox overlay is only meaningful in training/versus/replay, same gating the menu
+	// checkbox uses. Closing it leaves an active freeze alone: the freeze hotkey works with
+	// the overlay closed (TickFreezeAndStepHotkeys), so nothing can get stuck, and you can
+	// hide the boxes while a frame is frozen.
+	if (isHitboxOverlayEnabledInCurrentState() &&
+		HotkeyManager::WasPressed(HotkeyManager::Hotkey_ToggleHitboxOverlay))
+	{
+		IWindow* hitboxOverlay = m_windowContainer->GetWindow(WindowType_HitboxOverlay);
+		if (!hitboxOverlay->IsOpen())
+		{
+			hitboxOverlay->Open();
+		}
+		else
+		{
+			hitboxOverlay->Close();
+		}
+	}
+
+	// Ctrl+F2 by default. Modifiers match exactly, so this and plain F2 never both fire.
+	if (HotkeyManager::WasPressed(HotkeyManager::Hotkey_ToggleOnlinePerformance))
+	{
+		if (PerfStatsWindow* stats = m_windowContainer->GetWindow<PerfStatsWindow>(WindowType_PerfStats))
+			stats->ToggleFromHotkey();
 	}
 
 	if (HotkeyManager::WasPressed(HotkeyManager::Hotkey_ToggleHud) && g_gameVals.pIsHUDHidden)
@@ -1020,6 +1130,12 @@ void WindowManager::HandleButtons()
 	// fires while the match frame counter advances, so it ticks in training but is dead
 	// on the online room screen -- exactly where copying a room link has to work.
 	LobbyLinkManager::GetInstance().Tick();
+
+	// Puts the 100 MB address-space reserve back after the netplay arena or a big file
+	// buffer had to be given it. Cheap: one atomic load on almost every frame.
+	TickNetplayArenaKeeper();
+	LaaStress::Tick();
+	TestProbes::OnRenderFrame();
 
 	// Same reason as above: the lobby avatar only exists on menu screens, where the frame
 	// counter hook never fires.

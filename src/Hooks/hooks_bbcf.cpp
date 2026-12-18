@@ -7,12 +7,22 @@
 #include "Core/Settings.h"
 #include "Core/utils.h"
 #include "Game/MatchState.h"
+#include "Game/characters.h"
+#include "Network/DashMacroSync.h"
+#include "Network/LobbyFixes.h"
+#include "Network/LobbyTrace.h"
+#include "Game/GlyphAtlasGuard.h"
+#include "Game/NetplayArenaKeeper.h"
+#include "Core/TestProbes.h"
+#include "Game/DesyncDiagnostics.h"
 #include "Game/NetworkStallDiagnostics.h"
 #include "Game/SpectatorSyncDiagnostics.h"
 #include "Game/gamestates.h"
 #include "Game/stages.h"
 #include "Hooks/HookManager.h"
 #include "Hooks/RankedAutomationHarness.h"
+#include "Network/ProfileSync.h"
+#include "Input/LocalInputManager.h"
 #include "Network/RankedListConnectionFilter.h"
 #include "Network/RoomManager.h"
 #include "Overlay/WindowManager.h"
@@ -8669,7 +8679,9 @@ int PassKeyboardInputToGame()
 
 extern "C" BOOL __stdcall GetKeyboardStateFiltered(PBYTE lpKeyState)
 {
-	if (!IsControllerHooksRuntimeAllowed())
+	// The local input system routes keyboards through the players itself; the older
+	// per-keyboard filter (and the Player 2 battle override it drives) must not run on top.
+	if (!IsControllerHooksRuntimeAllowed() || LocalInput::Manager::Get().IsActive())
 	{
 		return GetKeyboardState(lpKeyState);
 	}
@@ -9261,7 +9273,7 @@ void __declspec(naked)GetFrameCounter()
 
 	__asm pushfd
 	__asm pushad
-	if (IsControllerHooksRuntimeAllowed())
+	if (IsControllerHooksRuntimeAllowed() && !LocalInput::Manager::Get().IsActive())
 	{
 		ControllerOverrideManager::GetInstance().TickAutoRefresh();
 	}
@@ -9270,6 +9282,8 @@ void __declspec(naked)GetFrameCounter()
 	RankedProbeTickFrameState();
 	RankedAutomationHarness::Tick();
 	GetMusicManager().Update();
+	DesyncDiagnostics::Tick();
+	TestProbes::OnGameFrame();
 #if BBCF_ENABLE_UNLIMITED_REPLAY_TAKEOVER
 	{
 		UnlimitedReplayTakeoverManager::Instance().Tick();
@@ -9283,6 +9297,14 @@ void __declspec(naked)GetFrameCounter()
 		// original code
 		mov eax, [esi]
 		inc dword ptr[esi + 0Ch]
+	}
+	__asm pushfd
+	__asm pushad
+	TasManager::Instance().FinalizeFrameAfterIncrement();
+	__asm popad
+	__asm popfd
+	_asm
+	{
 		jmp[GetFrameCounterJmpBackAddr]
 	}
 }
@@ -9444,9 +9466,14 @@ namespace
 			// minidump after this filter returns, so the process is not ours to kill once
 			// we are done - a watchdog left running here could fire on a process that was
 			// going to shut down on its own.
+			//
+			// The dialog is shown: without it a crash on this path looks exactly like the
+			// game quitting on its own (the bundle is written, but nothing says so), which
+			// is how a TAS base-state crash on 2026-10-04 got reported as "no crash log".
+			// The bundle writer disarms the watchdog before the dialog blocks.
 			ArmCrashWatchdog("Game-filter crash handling");
 			WriteCrashBundle("Game's own exception filter (BBCF caught this crash itself)",
-				g_bbcfFilterExceptionPointers, false);
+				g_bbcfFilterExceptionPointers, true);
 			DisarmCrashWatchdog();
 			return;
 		}
@@ -9457,7 +9484,7 @@ namespace
 		WriteCrashBundleForCurrentContext(
 			"Game's own exception filter (arguments unreadable)",
 			g_bbcfFilterExceptionCode != 0 ? g_bbcfFilterExceptionCode : 0x40000015 /* STATUS_FATAL_APP_EXIT */,
-			false);
+			true);
 		DisarmCrashWatchdog();
 	}
 }
@@ -9529,6 +9556,37 @@ void __declspec(naked) CrtFastFailCookieHook()
 		push 2
 		pop ecx
 		int 29h
+	}
+}
+
+// ---------------------------------------------------------------------------------------
+// WinMain catch(...).
+//
+// BBCF's WinMain (static 0x0044EB10) wraps the game in catch(...) whose funclet is
+//   0044EDD3: mov eax, 0044EDD9h   ; continuation: or eax,-1 -> WinMain returns -1
+//   0044EDD8: ret
+// Its SE translator routes SEH faults through the filter hooked above, but a plain C++
+// throw never touches the translator, so it lands here and the game closes as if it had
+// been quit: no WER, no bundle, a clean log ending in "BBCF exit(-1): WinMain RETURNED".
+// That is how a ranked loading screen "crashed" with nothing to show on 2026-09-29.
+//
+// The patch takes the 5-byte mov; the funclet is only reached through the EH tables and
+// nothing branches into 0x44EDD4..0x44EDD8 (checked against the disassembly). The hook
+// reports, then does the original mov and jumps to the original ret.
+// ---------------------------------------------------------------------------------------
+DWORD WinMainCatchAllJmpBackAddr = 0;
+DWORD WinMainCatchAllContinuation = 0;
+void __declspec(naked) WinMainCatchAllHook()
+{
+	__asm pushad
+	ReportCxxExceptionSwallowedByGame("BBCF's WinMain catch(...)");
+	__asm popad
+
+	// ORIGINAL instruction: mov eax, <continuation>
+	__asm
+	{
+		mov eax, WinMainCatchAllContinuation
+		jmp[WinMainCatchAllJmpBackAddr]
 	}
 }
 
@@ -9645,9 +9703,419 @@ void __declspec(naked)SkipReplayListConfirm()
 	}
 }
 
+// The per-match audio loader (FUN_00555A20) loads the battle BGM into file slot 0x3F from
+// "data/sound/BGM/" + filenameTable[selectStruct+0x1690], and skips the slot when that file
+// is not there. The sound setup then registers slot 0x3F anyway (FUN_0056B850 ->
+// FUN_004C0A70(4, ...)) and reads [null+0xC]: BBCF+0x57AC2, a crash in vanilla too.
+//
+// Replays reach it on their own. FUN_0047FF60 adds 1 to a replay's BGM index when the
+// replay's catalog version is below 4 and the index is above 0x22, and every replay recorded
+// online today has catalog version 0 (266 of 266 on the dev machine). Jase, 2026-10-20: a
+// replay recorded with 141 (982_btl_douchara_old) was shifted to 142 (bgm_end_rg, which only
+// ships in sound/bgm_End) and crashed on load, with and without the mod.
+//
+// So, only when the file the game is about to ask for is missing: in a replay take the
+// index back by one, otherwise (or if that is missing too) use track 0. If neither exists
+// either, the path is what is wrong, not the index, and nothing is touched.
+namespace
+{
+	constexpr uintptr_t kBgmLoadIndexReadRva = 0x001566BD; // mov esi,[edi+1690h] in FUN_00555A20
+	const BYTE kBgmLoadIndexReadBytes[] = { 0x8B, 0xB7, 0x90, 0x16, 0x00, 0x00 };
+	constexpr uintptr_t kBgmFilenameTableRva = 0x005DC650;
+	constexpr int kBgmTableEntries = 160; // 160..174 are voice-bank format strings
+	constexpr DWORD kSelectStructBgmOffset = 0x1690;
+
+	bool BgmIndexLoadable(int index)
+	{
+		if (index < 0 || index >= kBgmTableEntries)
+			return false;
+		const char* const* table = reinterpret_cast<const char* const*>(GetBbcfBaseAdress() + kBgmFilenameTableRva);
+		const char* name = table[index];
+		if (name == nullptr || name[0] == '\0')
+			return false;
+		const DWORD attrs = GetFileAttributesA(GamePath(std::string("data/sound/BGM/") + name).c_str());
+		return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0;
+	}
+
+	void ValidateMatchBgmIndex(DWORD selectStruct)
+	{
+		if (selectStruct == 0)
+			return;
+		int* bgmIndex = reinterpret_cast<int*>(selectStruct + kSelectStructBgmOffset);
+		const int requested = *bgmIndex;
+		if (BgmIndexLoadable(requested))
+			return;
+
+		const bool replay = g_gameVals.pGameMode && *g_gameVals.pGameMode == GameMode_ReplayTheater;
+		int fallback = -1;
+		if (replay && BgmIndexLoadable(requested - 1))
+			fallback = requested - 1;
+		else if (BgmIndexLoadable(0))
+			fallback = 0;
+
+		if (fallback < 0)
+		{
+			LOG(0, "[BgmGuard] Match BGM index %d has no file in data/sound/BGM, and neither does any "
+			       "fallback; left as is (replay=%d)\n", requested, (int)replay);
+			return;
+		}
+
+		LOG(0, "[BgmGuard] Match BGM index %d has no file in data/sound/BGM; using %d instead so "
+		       "the match does not crash on an empty BGM slot (replay=%d)\n", requested, fallback, (int)replay);
+		*bgmIndex = fallback;
+	}
+}
+
+DWORD BgmLoadIndexReadJmpBackAddr = 0;
+void __declspec(naked) BgmLoadIndexRead()
+{
+	static DWORD sSelectStruct;
+	__asm
+	{
+		mov sSelectStruct, edi
+		pushfd
+		pushad
+	}
+
+	ValidateMatchBgmIndex(sSelectStruct);
+
+	__asm
+	{
+		popad
+		popfd
+		mov esi, [edi + 1690h]
+		jmp[BgmLoadIndexReadJmpBackAddr]
+	}
+}
+
+// Direction flags --------------------------------------------------------------
+// The parser turns the held direction into these flags, separately for each table
+// ("forward" means forward for that table's side). The three lists are what the game's
+// own code (static 0x005CB07D-0x005CB6A5) sets for 5, 6 and 4.
+static const uint8_t kDirectionFlags[] = {
+	0x37, 0x38, 0x3F, 0x40, 0x44, 0x45, 0x4C, 0x4D, 0x51, 0x52, 0x59, 0x5A, 0x5E, 0x5F,
+	0x66, 0x67, 0x6B, 0x73, 0x78, 0x79, 0x80, 0x81, 0x85, 0x86, 0x8D, 0x8E, 0x92, 0x93,
+	0x9A, 0x9B, 0x9F, 0xA0, 0xA7, 0xA8, 0xF0, 0xF1, 0xF2, 0xF3 };
+static const uint8_t kShowNeutral[] = {
+	0x3F, 0x40, 0x4C, 0x4D, 0x59, 0x5A, 0x66, 0x67, 0x6B, 0x80, 0x81, 0x8D, 0x8E, 0x9A,
+	0x9B, 0xA7, 0xA8, 0xF0, 0xF1, 0xF2, 0xF3 };
+static const uint8_t kShowForward[] = {
+	0x3F, 0x40, 0x4C, 0x4D, 0x52, 0x59, 0x66, 0x67, 0x73, 0x78, 0x79, 0x8D, 0x8E, 0x9A,
+	0x9B, 0xA0, 0xA7, 0xF2 };
+static const uint8_t kShowBack[] = {
+	0x38, 0x3F, 0x4C, 0x4D, 0x59, 0x5A, 0x5E, 0x5F, 0x73, 0x80, 0x81, 0x86, 0x8D, 0x9A,
+	0x9B, 0xA7, 0xA8, 0xF0, 0xF3 };
+
+template <size_t N>
+static void DashMacroShowDirection(char* table, const uint8_t (&on)[N])
+{
+	for (uint8_t index : kDirectionFlags)
+		table[index] = 0;
+	for (uint8_t index : on)
+		table[index] = 1;
+}
+
+// Which button carries the Dash Button --------------------------------------------
+// Stylish players keep using Taunt. Technical players use SP, which does nothing for them,
+// so their Taunt stays a real taunt. The control type is read from the game itself, so there
+// is no setting to get wrong, and both players' games read the same value for each side (the
+// game needs it to play the match), so online they reach the same answer.
+//
+// Where it lives (from the research notes, not yet confirmed in game): the character-select
+// screen keeps a per-side flag at CharSelect+0xA24, and the game copies it into the player block
+// GameVals+0x118 + side*0x710, field +0x538 ("stylish", 1 = Stylish). pGameMode is GameVals+0x108.
+// If the value is neither 0 nor 1 (a different game version, say), nothing is guessed and Taunt
+// is used, which is what the Dash Button did before.
+static int DashMacroControlType(int playerIndex)  // 0 Technical, 1 Stylish, -1 unknown
+{
+	constexpr int kGameValsToGameMode = 0x108;
+	constexpr int kPlayerBlocks = 0x118;
+	constexpr int kPlayerBlockSize = 0x710;
+	constexpr int kStylishField = 0x538;
+
+	if (!g_gameVals.pGameMode || playerIndex < 0 || playerIndex > 1)
+		return -1;
+
+	const char* gameVals = reinterpret_cast<const char*>(g_gameVals.pGameMode) - kGameValsToGameMode;
+	const int value = *reinterpret_cast<const int*>(
+		gameVals + kPlayerBlocks + playerIndex * kPlayerBlockSize + kStylishField);
+	return (value == 0 || value == 1) ? value : -1;
+}
+
+// Dash Macro on Taunt (or SP) ---------------------------------------------------
+// Runs inside the game's input parser (static 0x005CBFA0), right after it has
+// rebuilt this character's input flags. The dash is produced by setting the same
+// flags a real 656 / 454 sets; the game's move conditions still decide whether a
+// dash is allowed. All state lives in CharData so it follows the game's own memory.
+//
+// It can also change what the game's flags say about the held direction (never the input
+// word or the input history, so motion inputs are read as pressed):
+//  - walking, on a Taunt press without an attack button: neutral, because the walk state ignores
+//    the dash flags (with an attack button the real direction is kept);
+//  - forward dash running with Taunt held and back/up not held: forward, so it keeps going
+//    (not for Carl: his Doll follows the held direction, so he keeps the real, neutral one).
+// Nine also gets her second dash flags from Taunt plus 6 / 4 / 8 / 2.
+static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
+{
+	// Which character this is decides whether the macro applies: online, each player is
+	// decided separately, and both games must reach the same answer.
+	int playerIndex;
+	if (character == reinterpret_cast<char*>(g_interfaces.player1.GetData()))
+		playerIndex = 0;
+	else if (character == reinterpret_cast<char*>(g_interfaces.player2.GetData()))
+		playerIndex = 1;
+	else
+		return;
+
+	if (!DashMacroSync::IsActiveFor(playerIndex))
+		return;
+
+	constexpr int kFlagTables = 0x1E79C;      // two tables, one per side
+	constexpr int kTableStride = 0x10A;
+	constexpr int kFlagTaunt = 0xD5;          // input of the Taunt move
+	constexpr int kFlagDash = 0xDA;           // 66
+	constexpr int kFlagBackDash = 0xDB;       // 44
+	constexpr int kFlagDashBuffered = 0xFA;   // forward, survives release
+	constexpr int kTauntHeldFrames = 0x1E748; // 1 on the press frame
+	constexpr int kSpecialHeldFrames = 0x1E74C; // SP: the counter right after Taunt's
+	constexpr int kBufferedDashTimers = 0x1E9BC;
+	constexpr int kFlagNine22 = 0xDF;         // Nine's second dashes
+	constexpr int kFlagNine44 = 0xE1;
+	constexpr int kFlagNine66 = 0xE2;
+	constexpr int kFlagNine88 = 0xE4;
+	constexpr int kNineFlagFrames = 6;        // as long as the real motions keep them up
+	constexpr int kCharIndex = 0x34;
+	constexpr int kCurrentAction = 0x2070;
+	constexpr int kAttackHeldFrames = 0x1E738; // A, B, C, D: four ints, 1 on the press frame
+	constexpr int kAttackPressFrames = 5;      // how long the game counts a button as pressed
+
+	bool attackPressed = false;
+	for (int button = 0; button < 4; ++button)
+	{
+		const int frames = *reinterpret_cast<int*>(character + kAttackHeldFrames + button * 4);
+		if (frames >= 1 && frames <= kAttackPressFrames)
+			attackPressed = true;
+	}
+
+	// Technical: SP carries the Dash Button and Taunt stays a real taunt. Stylish (or unknown): Taunt.
+	// The game keeps one held-frames counter per button from 0x1E738, four bytes apart, in the same
+	// order as the packed input word (A, B, C, D, Taunt 0x100, SP 0x200), so SP follows Taunt's.
+	const int controlType = DashMacroControlType(playerIndex);
+	const bool carrierIsSpecial = controlType == 0;
+	const int carrierHeldOffset = carrierIsSpecial ? kSpecialHeldFrames : kTauntHeldFrames;
+
+	{
+		// Diagnostics for the first test of this: what the game says the control type is, and, if
+		// SP is down in the input word but the counter did not move, every counter, so the real
+		// offset can be read from DEBUG.txt.
+		static int s_loggedType[2] = { -2, -2 };
+		if (s_loggedType[playerIndex] != controlType)
+		{
+			s_loggedType[playerIndex] = controlType;
+			LOG(2, "[DashButton] P%d control type: %s -> Dash Button on %s\n", playerIndex + 1,
+				controlType == 0 ? "Technical" : controlType == 1 ? "Stylish" : "unknown",
+				carrierIsSpecial ? "SP" : "Taunt");
+		}
+
+		static int s_missLogs = 0;
+		const bool specialDown = (*inputObject & 0x200) != 0;
+		if (carrierIsSpecial && specialDown && s_missLogs < 12
+			&& *reinterpret_cast<int*>(character + kSpecialHeldFrames) == 0)
+		{
+			++s_missLogs;
+			char counters[160] = {};
+			int used = 0;
+			for (int i = 0; i < 10 && used < (int)sizeof(counters) - 16; ++i)
+				used += _snprintf_s(counters + used, sizeof(counters) - used, _TRUNCATE, " %d",
+					*reinterpret_cast<int*>(character + kAttackHeldFrames + i * 4));
+			LOG(2, "[DashButton] P%d: SP is down in the input word but the counter at +0x%X is 0. Counters from +0x1E738:%s\n",
+				playerIndex + 1, kSpecialHeldFrames, counters);
+		}
+	}
+
+	int held = *reinterpret_cast<int*>(character + carrierHeldOffset);
+	const bool facingLeft = *reinterpret_cast<int*>(character + 0x2260) != 0;
+	const int direction = *inputObject & 0xF;
+	const bool holdingBack = facingLeft
+		? (direction == 3 || direction == 6 || direction == 9)
+		: (direction == 1 || direction == 4 || direction == 7);
+
+	// Down-back on the ground never gives a backdash. A press made on the ground on down-back,
+	// and keeping it held afterwards (e.g. 1 + Dash, then 4 + Dash held), does nothing: the
+	// game's own hold counter is moved far past every window the macro uses, until the button is
+	// released. The counter is game memory, so this rolls back with the match.
+	// In the air, down-back is a normal air backdash. The check covers the whole 3-frame backdash
+	// window, so landing right after an air press on down-back cannot turn into a ground backdash.
+	constexpr int kDownBackLockoutFrames = 100;
+	constexpr int kPositionY = 0x26C;          // above 0 while airborne
+	const bool airborne = *reinterpret_cast<int*>(character + kPositionY) > 0;
+	const bool downBack = facingLeft ? direction == 3 : direction == 1;
+	if (held >= 1 && held <= 3 && downBack && !airborne)
+	{
+		held = kDownBackLockoutFrames;
+		*reinterpret_cast<int*>(character + carrierHeldOffset) = held;
+	}
+
+	uint8_t* timers = reinterpret_cast<uint8_t*>(character + kBufferedDashTimers);
+
+	const char* action = character + kCurrentAction;
+	const bool isNine = *reinterpret_cast<int*>(character + kCharIndex) == CharIndex_Nine;
+	const bool isCarl = *reinterpret_cast<int*>(character + kCharIndex) == CharIndex_Carl;
+	const bool walking = strncmp(action, "CmnActFWalk", 32) == 0 || strncmp(action, "CmnActBWalk", 32) == 0;
+	const bool running = strncmp(action, "CmnActFDash", 32) == 0;
+	const bool holdingUp = direction >= 7;
+
+	// Bang's Overdrive dash (SpecialDash_* / AirSpecialDash_*) is not started by 66 / 44. The
+	// trace showed it starts on the frame after a FRESH direction press, from any state, and that
+	// the press frame carries one-frame flags: forward 7B (in the forward-set table) with 61 in the
+	// other, back the reverse, up D9 in both. Held directions never raise them. So on the Taunt
+	// press frame the macro raises the flags for the direction held (neutral = forward).
+	// Overdrive = CharData+0x1C0 (overdriveTimeleft) > 0: counts 480 down to 0 in the trace.
+	constexpr int kOverdriveTimeLeft = 0x1C0;
+	constexpr int kFreshForward = 0x7B;
+	constexpr int kFreshBack = 0x61;
+	constexpr int kFreshUp = 0xD9;
+	const bool bangOverdrive = *reinterpret_cast<int*>(character + kCharIndex) == CharIndex_Bang
+		&& *reinterpret_cast<int*>(character + kOverdriveTimeLeft) > 0;
+
+	// Nine: Taunt plus up or down during a dash asks only for the 88 / 22 second dash.
+	const bool nineVerticalDash = isNine && (direction == 8 || direction == 2)
+		&& strstr(action, "Dash") != nullptr;
+
+	for (int side = 0; side < 2; ++side)
+	{
+		char* flags = character + kFlagTables + side * kTableStride;
+		// Only the Taunt carrier takes the real taunt away. With SP as the carrier the Taunt
+		// button is left completely alone.
+		if (!carrierIsSpecial)
+			flags[kFlagTaunt] = 0;
+
+		if (isNine && held >= 1 && held <= kNineFlagFrames)
+		{
+			if (direction == 8)
+				flags[kFlagNine88] |= 1;
+			else if (direction == 2)
+				flags[kFlagNine22] |= 1;
+			else if (direction == 4 || direction == 6)
+				flags[holdingBack ? kFlagNine44 : kFlagNine66] |= 1;
+		}
+
+		if (nineVerticalDash)
+			continue;
+
+		if (holdingBack)
+		{
+			// Like a real 44: up to 3 frames, gone as soon as back is released.
+			if (held >= 1 && held <= 3)
+				flags[kFlagBackDash] |= 1;
+			continue;
+		}
+
+		if (held == 1)
+		{
+			// The game's own loop decrements this and keeps the flag up for the
+			// next 4 frames, even after release.
+			timers[side] = 5;
+			flags[kFlagDashBuffered] |= 1;
+		}
+
+		// A non-zero timer means the press was not a back dash press.
+		if (held >= 1 && held <= 3 && timers[side] != 0)
+			flags[kFlagDash] |= 1;
+	}
+
+	const int facingSide = facingLeft ? 1 : 0;
+	char* ownTable = character + kFlagTables + facingSide * kTableStride;
+	char* otherTable = character + kFlagTables + (1 - facingSide) * kTableStride;
+
+	{
+		// Diagnostic, first test of Dash + attack out of a walk: on the frame the Dash Button is pressed together
+		// with an attack button, write down which input flags the game has raised for this side. Pressing it
+		// standing and while walking shows which flags carry the attack, so DEBUG.txt can be read for them.
+		static int s_attackLogs = 0;
+		if (held == 1 && attackPressed && !holdingBack && s_attackLogs < 12)
+		{
+			++s_attackLogs;
+			char list[480] = {};
+			int used = 0;
+			for (int i = 0; i < kTableStride && used < (int)sizeof(list) - 8; ++i)
+				if (ownTable[i] != 0)
+					used += _snprintf_s(list + used, sizeof(list) - used, _TRUNCATE, " %02X", i);
+			LOG(2, "[DashButton] P%d attack+Dash press: action %.24s, direction %d, buttons A-D held frames %d %d %d %d, flags set:%s\n",
+				playerIndex + 1, action, direction,
+				*reinterpret_cast<int*>(character + kAttackHeldFrames),
+				*reinterpret_cast<int*>(character + kAttackHeldFrames + 4),
+				*reinterpret_cast<int*>(character + kAttackHeldFrames + 8),
+				*reinterpret_cast<int*>(character + kAttackHeldFrames + 12), list);
+		}
+	}
+
+	if (held == 1 && bangOverdrive && direction > 3)
+	{
+		// 1 / 2 / 3 do nothing on the ground, so they are left alone.
+		const bool screenRight = direction == 6 || direction == 9;
+		const bool screenLeft = direction == 4 || direction == 7;
+		const bool horizontal = screenRight || screenLeft;
+		const bool forward = !horizontal || (screenRight != facingLeft);
+		if (!horizontal && !holdingUp)
+		{
+			// Neutral: the game also sees forward held, like a real forward press.
+			DashMacroShowDirection(ownTable, kShowForward);
+			DashMacroShowDirection(otherTable, kShowBack);
+		}
+		if (!holdingUp || horizontal)
+		{
+			ownTable[forward ? kFreshForward : kFreshBack] = 1;
+			otherTable[forward ? kFreshBack : kFreshForward] = 1;
+		}
+		if (holdingUp)
+		{
+			ownTable[kFreshUp] = 1;
+			otherTable[kFreshUp] = 1;
+		}
+	}
+	else if (held >= 1 && held <= 3 && walking && !attackPressed)
+	{
+		// Not when an attack is pressed with the Dash Button: the game must keep seeing the real
+		// direction, so 6B stays 6B and a motion that ends on 6 (236236D) still reads as the motion.
+		DashMacroShowDirection(ownTable, kShowNeutral);
+		DashMacroShowDirection(otherTable, kShowNeutral);
+	}
+	else if (held >= 2 && running && !isNine && !isCarl && !holdingBack && !holdingUp && !attackPressed)
+	{
+		// Up is left alone so you can still jump out of the run, and attack presses see
+		// the real direction, so Dash held + B is 5B rather than 6B.
+		DashMacroShowDirection(ownTable, kShowForward);
+		DashMacroShowDirection(otherTable, kShowBack);
+	}
+}
+
+DWORD DashMacroJmpBackAddr = 0;
+void __declspec(naked) DashMacroHook()
+{
+	__asm
+	{
+		pushad
+		pushfd
+		push edi // input object
+		push ebx // CharData
+		call DashMacroApply
+		add esp, 8
+		popfd
+		popad
+
+		mov eax, [ebx + 5B14h] // original instruction
+		jmp[DashMacroJmpBackAddr]
+	}
+}
+
 bool placeHooks_bbcf()
 {
 	LOG(2, "placeHooks_bbcf\n");
+
+	DashMacroJmpBackAddr = HookManager::SetHook("DashMacro",
+		"\x8B\x83\x14\x5B\x00\x00\x85\xC0\x7E\x07\x48\x89\x83\x14\x5B\x00\x00\x8B\x83\x18\x5B\x00\x00",
+		"xxxxxxxxxxxxxxxxxxxxxxx", 6, DashMacroHook);
 
 	GetGameStateTitleScreenJmpBackAddr = HookManager::SetHook("GetGameStateTitleScreen", "\xc7\x87\x0c\x01\x00\x00\x04\x00\x00\x00\x83\xc4\x1c",
 		"xxxxxxxxxxxxx", 10, GetGameStateTitleScreen);
@@ -9690,6 +10158,10 @@ bool placeHooks_bbcf()
 	DCodeFetchTickJmpBackAddr = HookManager::SetHook("DCodeFetchTick",
 		"\x56\x8B\xF1\x57\x8B\xBE\xA0\x68\x00\x00\x83\xBF\xCC\x00\x00\x00\x01",
 		"xxxxxxxxxxxxxxxxx", 10, DCodeFetchTickHookFunc);
+
+	// Network-entry profile sync (FUN_004B0970) replaced by a C++ rewrite, plus the guard
+	// on the profile upload (FUN_004A96D0). See src/Network/ProfileSync.h.
+	ProfileSync::InstallHooks();
 
 	// Ranked row-click latch (FUN_004a89d0, VA 0x4A89D0). Hooked by direct
 	// address (RVA 0xA89D0) like the other ranked-flow hooks - the prologue
@@ -9846,6 +10318,37 @@ bool placeHooks_bbcf()
 		LOG(1, "[Crash] CRT stack-cookie fastfail site not found; those crashes stay invisible.\n");
 	}
 
+	// WinMain's catch(...) funclet. The signature starts 12 bytes early, at the tail of the
+	// normal return path, because `mov eax,imm32; ret` alone is everywhere; the imm32s are
+	// relocated by ASLR and wildcarded. The continuation is read before patching and must
+	// be the byte after the funclet, or this is not the site we think it is.
+	const DWORD winMainCatchSite = HookManager::RegisterHook(
+		"WinMainCatchAllSite",
+		"\x8D\x4D\xBC\xE8\x00\x00\x00\x00\x8B\xC6\xEB\x18\xB8\x00\x00\x00\x00\xC3\xC7\x45\xFC\xFF\xFF\xFF\xFF\x8D\x4D\xBC\xE8\x00\x00\x00\x00\x83\xC8\xFF",
+		"xxxx????xxxxx????xxxxxxxxxxxx????xxx",
+		5);
+	const DWORD winMainCatchFunclet = winMainCatchSite != 0 ? winMainCatchSite + 12 : 0;
+	const DWORD winMainCatchContinuation = winMainCatchFunclet != 0 ? *reinterpret_cast<DWORD*>(winMainCatchFunclet + 1) : 0;
+	if (winMainCatchFunclet != 0 && winMainCatchContinuation == winMainCatchFunclet + 6)
+	{
+		WinMainCatchAllContinuation = winMainCatchContinuation;
+		WinMainCatchAllJmpBackAddr = HookManager::SetHook(
+			"WinMainCatchAll", winMainCatchFunclet, 5, WinMainCatchAllHook);
+	}
+	else
+	{
+		LOG(1, "[Crash] WinMain catch(...) site not found (site=0x%08X continuation=0x%08X); a C++ "
+		       "throw out of the main loop stays a silent exit(-1).\n", winMainCatchSite, winMainCatchContinuation);
+	}
+
+	// The bad_alloc that hook caught on 2026-10-02 and twice since: the 100 MB netplay arena
+	// or the 62 MB char-select stage buffer finding no hole big enough. Holds 100 MB of
+	// address space from boot and gives it to them only when they would otherwise throw.
+	InstallNetplayArenaKeeper();
+	InstallGlyphAtlasGuard();
+	LobbyTrace::InstallGameHooks();
+	LobbyFixes::InstallGamePatches();
+
 	//HookManager::RegisterHook
 	//UploadReplayToEndpointJmpBackAddr = HookManager::SetHook("UploadReplayToEndpoint", "\xA1\x40\x0C\x44\x01", "xxxxx", 5, UploadReplayToEndpoint);
 	//UploadReplayToEndpointJmpBackAddr = HookManager::SetHook("UploadReplayToEndpoint", "\x89\x43\x44", "xxx", 3, UploadReplayToEndpoint);
@@ -9860,6 +10363,16 @@ bool placeHooks_bbcf()
 	BeforeWriteReplayListDatJmpBackAddr = HookManager::SetHook("BeforeWriteReplayListDat", (DWORD)(GetBbcfBaseAdress() + 0x2C2AF8), 5, BeforeWriteReplayListDat);
 
 		HookManager::SetHook("SkipReplayListConfirm", (DWORD)(GetBbcfBaseAdress() + 0x002c3038), 5, SkipReplayListConfirm);
+
+		// By address, so check it is the instruction we replay. Nothing branches into its six
+		// bytes (checked across the whole image).
+		{
+			const BYTE* site = reinterpret_cast<const BYTE*>(GetBbcfBaseAdress() + kBgmLoadIndexReadRva);
+			if (std::memcmp(site, kBgmLoadIndexReadBytes, sizeof(kBgmLoadIndexReadBytes)) == 0)
+				BgmLoadIndexReadJmpBackAddr = HookManager::SetHook("BgmLoadIndexRead", (DWORD)site, 6, BgmLoadIndexRead);
+			else
+				LOG(0, "[BgmGuard] BGM index read not found at +0x%X; guard not placed\n", (unsigned)kBgmLoadIndexReadRva);
+		}
 
 		// The ranked RE hook pack is intentionally off for normal debug builds.
 		// Rankings/leaderboard capture needs stable menu entry first; these invasive
