@@ -186,6 +186,9 @@ static void DrawStatsLine(ImDrawList* dl, ImVec2 pos, int player, const FrameDat
 		bool blocked = false;
 		if (!stats.Visible(player, static_cast<FrameDataStats::Slot>(slot), value, &blocked))
 			continue;
+		// Hitstop and blockstun / hitstun are not listed in the stats row. To bring them back, delete
+		// the next line.
+		if (slot == FrameDataStats::Slot_Hitstop || slot == FrameDataStats::Slot_Stun) continue;
 		const char* label = "";
 		switch (slot) {
 		case FrameDataStats::Slot_Flash:   label = "flash"; break;
