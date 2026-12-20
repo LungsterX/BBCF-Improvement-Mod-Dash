@@ -1,0 +1,40 @@
+name: Build TEST release
+
+# Manual only. Builds dinput8.dll (Release | Win32) on a GitHub Windows machine and publishes it as a
+# PRE-RELEASE with a non-version tag (TEST-<run number>), so the mod's auto-updater ignores it:
+# it skips pre-releases, and it skips tags that are not a version number.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build dinput8.dll (Release, Win32, v143)
+        shell: pwsh
+        run: msbuild BBCF_IM.vcxproj /m /nologo /v:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem -Recurse -Filter dinput8.dll -Path bin | Select-Object -First 1
+          if (-not $dll) { throw "dinput8.dll was not built" }
+          Write-Host "Built: $($dll.FullName) ($($dll.Length) bytes)"
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $dll.FullName out\dinput8.dll
+          Compress-Archive -Path out\dinput8.dll -DestinationPath BBCF-IM-TEST.zip
+
+      - name: Publish pre-release (TEST)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "TEST-${{ github.run_number }}"
+          gh release create $tag out\dinput8.dll BBCF-IM-TEST.zip --prerelease --target "${{ github.sha }}" --title "(TEST) build ${{ github.run_number }}" --notes "TEST build of commit ${{ github.sha }}. Not a real release: it is a pre-release with a non-version tag, so the auto-updater ignores it. To try it: close the game, back up dinput8.dll in the BBCF folder, copy this dinput8.dll over it."
