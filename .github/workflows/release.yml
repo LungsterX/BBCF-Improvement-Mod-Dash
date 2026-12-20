@@ -1,0 +1,116 @@
+name: Build and publish release
+
+# Manual only. Builds dinput8.dll (Release | Win32), packages it with tools/package_release.ps1 (which makes the
+# zip and update-manifest.json), and publishes a STABLE release that the in-game auto-updater will offer.
+#
+# The tag comes from src/Core/info.h (v<base>+<dash>, e.g. v8.9.4+1.1), so the release always matches the
+# version compiled into the DLL. To release: bump info.h, merge to master, run this workflow.
+#
+# Why it is safe for the auto-updater:
+#   - It refuses to run if the tag already exists, so a published release is never replaced.
+#   - The release is created as a DRAFT (the updater skips drafts), both assets are uploaded and checked
+#     (manifest version == tag, manifest sha256 == the zip, asset names match), and only then is it published.
+#     Players never see a release with missing or half-uploaded assets.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Release notes (markdown). Leave empty for a short default."
+        required: false
+        default: ""
+
+jobs:
+  release:
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      # The mod uses ATL (atlstr.h, atltime.h), which the runner's Visual Studio does not include by default.
+      - name: Install the ATL component
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $p = Start-Process -FilePath $installer -ArgumentList "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.ATL --quiet --norestart --nocache" -Wait -PassThru
+          Write-Host "Installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "ATL install failed" }
+
+      - name: Work out the tag and make sure it is new
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $info = Get-Content -Raw src/Core/info.h
+          $p = @{}
+          foreach ($n in "MOD_BASE_VERSION_MAJOR","MOD_BASE_VERSION_MINOR","MOD_BASE_VERSION_PATCH","MOD_DASH_VERSION_MAJOR","MOD_DASH_VERSION_MINOR") {
+            if ($info -notmatch ('#define\s+' + $n + '\s+(\d+)')) { throw "Could not read $n" }
+            $p[$n] = $Matches[1]
+          }
+          $tag = "v{0}.{1}.{2}+{3}.{4}" -f $p.MOD_BASE_VERSION_MAJOR,$p.MOD_BASE_VERSION_MINOR,$p.MOD_BASE_VERSION_PATCH,$p.MOD_DASH_VERSION_MAJOR,$p.MOD_DASH_VERSION_MINOR
+          Write-Host "Release tag: $tag"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists. Bump the version in info.h first." }
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "Tag $tag already exists. Bump the version in info.h first." }
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Started from cmd with a clean module path: inheriting PowerShell 7's makes the project's post-build
+      # packaging step fail with "Get-FileHash is not recognized".
+      - name: Build and package (Release, Win32, v143)
+        shell: cmd
+        run: |
+          set "PSModulePath=%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules"
+          msbuild BBCF_IM.vcxproj /m /nologo /v:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143
+
+      - name: Check the package and manifest
+        shell: pwsh
+        run: |
+          $zipName = "BBCF.IM.win-x86.$env:TAG.zip"
+          $zip = Join-Path bin/Release $zipName
+          $manifestPath = Join-Path bin/Release "update-manifest.json"
+          if (-not (Test-Path $zip)) { throw "Missing $zip" }
+          if (-not (Test-Path $manifestPath)) { throw "Missing $manifestPath" }
+          $m = Get-Content -Raw $manifestPath | ConvertFrom-Json
+          if ($m.tag -ne $env:TAG) { throw "Manifest tag '$($m.tag)' != $env:TAG" }
+          if ($m.version -ne $env:TAG.Substring(1)) { throw "Manifest version '$($m.version)' != $($env:TAG.Substring(1))" }
+          if ($m.channel -ne "stable") { throw "Manifest channel is '$($m.channel)', not stable" }
+          if ($m.assetName -ne $zipName) { throw "Manifest assetName '$($m.assetName)' != $zipName" }
+          $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($m.sha256 -ne $sha) { throw "Manifest sha256 does not match the zip" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $entries = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip)).Entries.Name
+          Write-Host "Zip contains: $($entries -join ', ')"
+          if ($entries -notcontains "dinput8.dll") { throw "dinput8.dll is not in the zip" }
+          Write-Host "Manifest OK ($($m.version), sha256 $sha)"
+          "ZIP_PATH=$((Resolve-Path $zip).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MANIFEST_PATH=$((Resolve-Path $manifestPath).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Draft first, upload, verify, then publish - so the updater never sees a partial release.
+      - name: Create draft, upload, verify, publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          $notes = $env:NOTES
+          if ([string]::IsNullOrWhiteSpace($notes)) {
+            $notes = "Dash Button $($env:TAG.Substring($env:TAG.IndexOf('+') + 1)). Built from commit ${{ github.sha }}."
+          }
+          $title = "BBCF Improvement Mod Dash $($env:TAG.Substring(1)) (Dash Mod Edition)"
+          gh release create $env:TAG $env:ZIP_PATH $env:MANIFEST_PATH --draft --target "${{ github.sha }}" --title $title --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw "Could not create the draft release" }
+
+          $names = gh release view $env:TAG --json assets --jq '.assets[].name'
+          Write-Host "Draft assets: $names"
+          if ($names -notcontains "update-manifest.json" -or $names -notcontains "BBCF.IM.win-x86.$env:TAG.zip") {
+            throw "Draft is missing an asset; leaving it as a draft"
+          }
+
+          gh release edit $env:TAG --draft=false --prerelease=false --latest
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish the release" }
+          Write-Host "Published $env:TAG"
