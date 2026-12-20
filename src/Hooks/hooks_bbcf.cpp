@@ -9982,6 +9982,21 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	const bool nineVerticalDash = isNine && (direction == 8 || direction == 2)
 		&& strstr(action, "Dash") != nullptr;
 
+	// Dash Button 1.1: a press made while holding a downward direction (1, 2 or 3) does not dash, on the ground
+	// or in the air. Only the press frame decides (held == 1): a press with a valid direction followed by a down
+	// direction on a later frame, such as 2B, keeps its dash through the buffer, whether Dash stays held or not.
+	// Same lock-out as for down-back above: the game's own hold counter is moved past every window the macro
+	// uses, so the press raises no flag and arms no buffer, and it rolls back with the match. Because the press
+	// is stopped here, nothing is left raised to turn into a ground dash when landing.
+	// Nine's second dash (Dash + 2 during a dash) is a different input and stays as it was. The version is
+	// fixed per match (DashMacroSync::GetActiveVersion), so 1.0 plays exactly as before.
+	if (held == 1 && direction >= 1 && direction <= 3 && !nineVerticalDash
+		&& DashMacroRules::DownPressLocked(DashMacroSync::GetActiveVersion()))
+	{
+		held = kDownBackLockoutFrames;
+		*reinterpret_cast<int*>(character + carrierHeldOffset) = held;
+	}
+
 	for (int side = 0; side < 2; ++side)
 	{
 		char* flags = character + kFlagTables + side * kTableStride;

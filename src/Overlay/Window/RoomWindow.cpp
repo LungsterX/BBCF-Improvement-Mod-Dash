@@ -316,6 +316,38 @@ namespace
 		ImGui::TextWrapped("%s", on ? "OPPONENT HAS THIS ON" : "OPPONENT HAS THIS OFF");
 		ImGui::PopStyleColor();
 	}
+
+	// 10 -> "1.0", 11 -> "1.1".
+	std::string DashVersionText(int version)
+	{
+		return std::to_string(version / 10) + "." + std::to_string(version % 10);
+	}
+
+	// The two Dash Button versions, as a dropdown. Returns true when the pick changed, with the new
+	// version (10 or 11) in `version`.
+	bool DrawDashVersionCombo(const char* id, int& version)
+	{
+		static const char* const kItems[] = { "1.0", "1.1" };
+		int index = version == DashMacroRules::kVersion10 ? 0 : 1;
+		ImGui::SetNextItemWidth(ImGui::CalcTextSize("1.0").x + ImGui::GetFrameHeight()
+			+ ImGui::GetStyle().FramePadding.x * 2.0f);
+		if (!ImGui::Combo(id, &index, kItems, IM_ARRAYSIZE(kItems)))
+			return false;
+		version = index == 0 ? DashMacroRules::kVersion10 : DashMacroRules::kVersion11;
+		return true;
+	}
+
+	// What each version does, shared by the tooltips of both dropdowns.
+	const char* DashVersionDifferences()
+	{
+		return "1.0 - Original rules. On the ground, Dash + Down-Back never gives a backdash, but Dash + Down "
+			"and Dash + Down-Forward still dash forward. In the air, the Dash Button works with any direction.\n\n"
+			"1.1 - Pressing the Dash Button while holding any downward direction (Down-Back, Down or "
+			"Down-Forward) does not dash, on the ground or in the air. Only the direction you hold on the "
+			"frame you press the Dash Button counts. If you press Dash with a valid direction and press Down "
+			"on a later frame (for example Dash, then 2B on the next frame), the dash still comes out, so "
+			"dashing crouching normals still work.";
+	}
 }
 
 // Replay Theater: one toggle for the whole match.
@@ -326,6 +358,16 @@ static void DrawReplayDashMacroSettings()
 	if (ImGui::CheckboxWrapped((L("Dash Button") + "##replay_dash").c_str(), &on))
 		DashMacroSync::SetReplayDash(on);
 	ImGui::ShowHelpMarkerSameLine(L("Replays only store the buttons that were pressed, so the game can't tell a Taunt or SP press from a Dash Button press. It turns on by itself for replays from the Dash Button database. Tick it for a replay that was played with the Dash Button (Taunt for Stylish, SP for Technical). Set it before the replay starts: changing it later only affects what happens from that point.").c_str());
+
+	// Replays don't store the Dash Button version either, so it is picked here, never locked.
+	int version = DashMacroSync::GetReplayVersion();
+	ImGui::HorizontalSpacing();
+	if (DrawDashVersionCombo("##replay_dash_version", version))
+		DashMacroSync::SetReplayVersion(version);
+	ImGui::SameLine();
+	ImGui::TextUnformatted(L("Dash Button version").c_str());
+	ImGui::ShowHelpMarkerSameLine((L("Dash Button version\nReplays don't store which version the Dash Button had, so pick the one the replay was played with (it starts as your own pick). It only changes how this replay plays, not your own setting. Set it before the replay starts.")
+		+ "\n\n" + DashVersionDifferences()).c_str());
 }
 
 void RoomWindow::DrawDashMacro()
@@ -350,6 +392,21 @@ void RoomWindow::DrawDashMacro()
 	if (hasOpponent)
 		DrawOpponentSetting(opponentDash);
 
+	// Which rules the Dash Button plays by. Locked at the same time as the checkbox.
+	int version = DashMacroSync::GetMyVersion();
+	ImGui::HorizontalSpacing();
+	ImGui::BeginDisabled(DashMacroSync::SettingsLocked());
+	if (DrawDashVersionCombo("##dash_version", version))
+	{
+		Settings::settingsIni.dashMacroVersion = version;
+		Settings::changeSetting("DashMacroVersion", std::to_string(version));
+	}
+	ImGui::EndDisabled();
+	ImGui::SameLine();
+	ImGui::TextUnformatted(L("Dash Button version").c_str());
+	ImGui::ShowHelpMarkerSameLine((L("Dash Button version\nBoth players must pick the same version for the Dash Button to work online. It doesn't matter which version of the mod you have installed: a " MOD_BASE_VERSION "+1.1 player who picks 1.0 can play against a " MOD_BASE_VERSION "+1.0 player. This can't be changed once a match is being set up. Spectators watch with the version the players picked, and their own pick stays as it is.")
+		+ "\n\n" + DashVersionDifferences()).c_str());
+
 	if (!showOpponent)
 		return;
 
@@ -362,17 +419,29 @@ void RoomWindow::DrawDashMacro()
 	ImGui::PopStyleColor();
 
 	// Why, when the cause is not just a missing tick box.
-	const char* why = nullptr;
+	std::string why;
 	if (!hasOpponent)
-		why = DashMacroSync::OpponentHasDifferentVersion()
-			? "Opponent has a different Dash Button version"
-			: "Opponent doesn't have this feature";
+	{
+		const int theirVersion = DashMacroSync::OpponentVersion();
+		if (DashMacroSync::OpponentHasDifferentVersion())
+		{
+			why = "Opponent uses Dash Button " + DashVersionText(theirVersion);
+			if (DashMacroRules::IsKnownVersion(theirVersion))
+				why += " (you: " + DashVersionText(version) + "). Pick the same version in the dropdown.";
+			else
+				why += ", which this mod doesn't have.";
+		}
+		else if (theirVersion != 0)
+			why = "Waiting for the opponent's settings...";
+		else
+			why = "Opponent doesn't have this feature";
+	}
 	else if (DashMacroSync::FailedToConfirm())
 		why = "Settings weren't confirmed in time, so the Dash Button is off for both players this match.";
-	if (why)
+	if (!why.empty())
 	{
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.40f, 0.65f, 1.0f, 1.0f));
-		ImGui::TextWrapped("%s", why);
+		ImGui::TextWrapped("%s", why.c_str());
 		ImGui::PopStyleColor();
 	}
 }

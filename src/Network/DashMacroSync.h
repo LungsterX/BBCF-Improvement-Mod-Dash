@@ -2,7 +2,7 @@
 #include "DashMacroRules.h"
 #include "Packet.h"
 
-// Exchanges the two Dash Macro settings between the players of an online match and fixes
+// Exchanges the Dash Macro settings and the picked Dash Button version between the players of an online match and fixes
 // who may dash for the length of each match. Offline, the local checkbox alone decides.
 namespace DashMacroSync
 {
@@ -16,6 +16,16 @@ namespace DashMacroSync
 
 	// For the input parser hook. playerIndex: 0 = P1, 1 = P2.
 	bool IsActiveFor(int playerIndex);
+	// The Dash Button version whose rules apply right now: 10 = 1.0, 11 = 1.1. Online, the version of the
+	// match, fixed when it starts: a player's own pick, or for a spectator the one the players picked (the
+	// spectator's own setting is never touched). In Replay Theater, the replay's version. Offline, the
+	// setting. Only meaningful when IsActiveFor says the player dashes.
+	int GetActiveVersion();
+	// The version picked in the F2 window dropdown: 10 or 11.
+	int GetMyVersion();
+	// Replay Theater: the version the replay was played with, chosen with its own dropdown (not saved).
+	int GetReplayVersion();
+	void SetReplayVersion(int version);
 
 	// Replay upload: a "Dash match" is one where both players dash (never a replay being watched).
 	bool IsDashMatch();
@@ -35,5 +45,9 @@ namespace DashMacroSync
 	bool GetOpponent(bool& dash, bool& allow); // false: opponent doesn't have this feature
 	// Only meaningful when GetOpponent is false: their mod has Dash Macro, but another version.
 	bool OpponentHasDifferentVersion();
+	// The Dash Button version of an opponent whose settings we turned away because it isn't ours (10 or 11,
+	// or the raw number of a version this build doesn't know), else 0. It can equal ours for a moment after
+	// we change our own pick, until their next packet arrives.
+	int OpponentVersion();
 	bool FailedToConfirm();            // this match started before the settings were confirmed
 }

@@ -6,20 +6,42 @@
 // Windows headers), so it can be checked outside the game.
 namespace DashMacroRules
 {
-	// Built from the Dash Button version in Core/info.h (1.0 -> 10, 1.1 -> 11), so bumping
-	// MOD_DASH_VERSION_MINOR when the dash behaviour changes is all it takes. Two different
-	// numbers must not play with the macro on, because the two games would simulate
+	// The Dash Button versions this build knows how to play. The protocol number sent to the
+	// opponent is the version chosen in the dropdown, not the build's own version, so a 1.1 build
+	// set to 1.0 sends exactly what a 1.0 build sends and the two can play each other. Two
+	// different numbers must not play with the macro on, because the two games would simulate
 	// different things. Only this number is checked: the base mod version is not compared.
-	constexpr uint8_t kProtocol = MOD_DASH_VERSION_MAJOR * 10 + MOD_DASH_VERSION_MINOR;
+	// kLatestVersion is built from Core/info.h (1.1 -> 11): when a new Dash Button version is
+	// added, bump MOD_DASH_VERSION_MINOR and teach IsKnownVersion about it.
+	constexpr uint8_t kVersion10 = 10;
+	constexpr uint8_t kVersion11 = 11;
+	constexpr uint8_t kLatestVersion = MOD_DASH_VERSION_MAJOR * 10 + MOD_DASH_VERSION_MINOR;
+	static_assert(kLatestVersion == kVersion11, "info.h has a Dash Button version this build has no rules for");
+
+	inline bool IsKnownVersion(int version)
+	{
+		return version == kVersion10 || version == kVersion11;
+	}
+
+	// The value stored in settings.ini, or the newest version when it holds something unknown.
+	inline uint8_t SanitizeVersion(int version)
+	{
+		return IsKnownVersion(version) ? static_cast<uint8_t>(version) : kLatestVersion;
+	}
+
+	// 1.1: a Dash Button press made while holding a downward direction does nothing, on the ground or in the air.
+	inline bool DownPressLocked(int version)
+	{
+		return version >= kVersion11;
+	}
+
 	constexpr uint8_t kBaseMajor = MOD_BASE_VERSION_MAJOR;
 	constexpr uint8_t kBaseMinor = MOD_BASE_VERSION_MINOR;
 	constexpr uint8_t kBasePatch = MOD_BASE_VERSION_PATCH;
-	static_assert(MOD_DASH_VERSION_MAJOR >= 0 && MOD_DASH_VERSION_MINOR >= 0 && MOD_DASH_VERSION_MINOR <= 9
-		&& kProtocol <= 255, "Dash Button version must be X.0 to X.9 and below 25.9");
 
 	struct Payload
 	{
-		uint8_t protocol;
+		uint8_t protocol;   // the Dash Button version the sender picked: 10 for 1.0, 11 for 1.1
 		uint8_t myDash;     // sender's "Dash Button on Taunt"
 		uint8_t myAllow;    // sender's "Allow Opponent to use the Dash Button"
 		uint8_t hasYours;   // sender has received the receiver's two settings...

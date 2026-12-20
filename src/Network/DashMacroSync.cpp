@@ -28,18 +28,32 @@ namespace
 	};
 
 	std::map<uint64_t, Peer> s_peers; // by Steam ID
-	// Players whose mod sent us Dash Macro settings in another version of the protocol, by
-	// Steam ID, with the time we last heard from them. Only used to say so in the Online window.
-	std::map<uint64_t, DWORD> s_otherVersion;
+	// Players whose mod sent us Dash Macro settings for another Dash Button version than the one we
+	// play (a spectator follows any version it knows, so this is for players only), by Steam ID.
+	// Holds when we last heard from them and the version they sent. Only used to say so in the Online window.
+	struct OtherVersion
+	{
+		DWORD heardAt;
+		uint8_t version;
+	};
+	std::map<uint64_t, OtherVersion> s_otherVersion;
 	DWORD s_sentAt = 0;
 	bool s_sendNow = false;
 	bool s_sentDash = false;
 	bool s_sentAllow = false;
+	uint8_t s_sentVersion = 0;
 
 	// The decision for the current match. Never changes once made.
 	bool s_latched = false;
 	bool s_dashes[2] = { false, false };
 	bool s_confirmed = true;
+	// The Dash Button version the match is played with: our own pick for a player, the one the players
+	// sent for a spectator. Never touches the setting itself.
+	uint8_t s_matchVersion = 0;
+
+	// Replay Theater: the Dash Button version of the replay. Not saved: starts as our own pick each
+	// time a replay is entered and is changed in the Replay Theater dropdown.
+	uint8_t s_replayVersion = DashMacroRules::kLatestVersion;
 
 	// Replay Theater: one flag per player.
 	bool s_inReplay = false;
@@ -102,6 +116,19 @@ namespace
 		return g_interfaces.pRoomManager->IsThisPlayerSpectator();
 	}
 
+	// The Dash Button version picked in the dropdown (10 or 11).
+	uint8_t MyVersion()
+	{
+		return DashMacroRules::SanitizeVersion(Settings::settingsIni.dashMacroVersion);
+	}
+
+	// Spectators take any version they know from the players; players only the one they picked themselves.
+	bool IsSpectatorSafe()
+	{
+		RoomManager* room = g_interfaces.pRoomManager;
+		return room && room->IsRoomFunctional() && IsSpectator();
+	}
+
 	const Peer* FindPeer(uint64_t steamID)
 	{
 		const auto it = s_peers.find(steamID);
@@ -127,7 +154,9 @@ namespace
 	const Peer* FindOpponent()
 	{
 		const uint64_t steamID = FindOpponentSteamID();
-		return steamID ? FindPeer(steamID) : nullptr;
+		const Peer* peer = steamID ? FindPeer(steamID) : nullptr;
+		// A packet stored before we changed our own pick doesn't count any more.
+		return peer && peer->payload.protocol == MyVersion() ? peer : nullptr;
 	}
 
 	void SendSettings()
@@ -139,7 +168,7 @@ namespace
 				continue;
 
 			Payload payload = {};
-			payload.protocol = DashMacroRules::kProtocol;
+			payload.protocol = MyVersion();
 			payload.baseMajor = DashMacroRules::kBaseMajor;
 			payload.baseMinor = DashMacroRules::kBaseMinor;
 			payload.basePatch = DashMacroRules::kBasePatch;
@@ -167,10 +196,13 @@ namespace
 			// Follow what a player decided. Keep trying until one of them has said.
 			for (const auto& entry : s_peers)
 			{
-				if (!entry.second.payload.latched || !FindPeer(entry.first))
+				if (!entry.second.payload.latched || !FindPeer(entry.first)
+					|| !DashMacroRules::IsKnownVersion(entry.second.payload.protocol))
 					continue;
 				s_dashes[0] = entry.second.payload.p1Dashes != 0;
 				s_dashes[1] = entry.second.payload.p2Dashes != 0;
+				// Watch the match with the rules the players picked. Our own setting is left alone.
+				s_matchVersion = entry.second.payload.protocol;
 				s_latched = true;
 				return;
 			}
@@ -183,11 +215,12 @@ namespace
 		DashMacroRules::Decide(g_interfaces.pRoomManager->GetThisPlayerMatchPlayerIndex(), myDash, myAllow,
 			opponent ? &opponent->payload : nullptr, s_dashes[0], s_dashes[1]);
 		s_confirmed = !opponent || DashMacroRules::Agreed(opponent->payload, myDash, myAllow);
+		s_matchVersion = MyVersion();
 		s_latched = true;
 		s_sendNow = true;
 
-		LOG(2, "DashMacro match rule: P1=%d P2=%d opponentFeature=%d confirmed=%d\n",
-			s_dashes[0], s_dashes[1], opponent ? 1 : 0, s_confirmed ? 1 : 0);
+		LOG(2, "DashMacro match rule: P1=%d P2=%d version=%d opponentFeature=%d confirmed=%d\n",
+			s_dashes[0], s_dashes[1], s_matchVersion, opponent ? 1 : 0, s_confirmed ? 1 : 0);
 	}
 
 	void ResetMatchRule()
@@ -195,6 +228,7 @@ namespace
 		s_latched = false;
 		s_dashes[0] = s_dashes[1] = false;
 		s_confirmed = true;
+		s_matchVersion = 0;
 	}
 }
 
@@ -247,6 +281,8 @@ namespace DashMacroSync
 		{
 			s_replayDash = false;
 			s_replayKey = 0;
+			// Replays don't store the Dash Button version either: start from our own pick.
+			s_replayVersion = MyVersion();
 		}
 		s_inReplay = inReplay;
 
@@ -295,14 +331,30 @@ namespace DashMacroSync
 		if (IsSpectator())
 			return;
 
+		// The version can be changed in the lobby: what we heard from players under the old pick now
+		// belongs to another version, so it must not count as the opponent's settings.
+		const uint8_t version = MyVersion();
+		for (auto it = s_peers.begin(); it != s_peers.end();)
+		{
+			if (it->second.payload.protocol != version)
+			{
+				s_otherVersion[it->first] = OtherVersion{ it->second.heardAt, it->second.payload.protocol };
+				it = s_peers.erase(it);
+			}
+			else
+				++it;
+		}
+
 		const bool dash = Settings::settingsIni.dashMacroOnTaunt;
 		const bool allow = Settings::settingsIni.dashMacroOnTaunt;
-		if (!s_sendNow && dash == s_sentDash && allow == s_sentAllow && GetTickCount() - s_sentAt < kResendMs)
+		if (!s_sendNow && dash == s_sentDash && allow == s_sentAllow && version == s_sentVersion
+			&& GetTickCount() - s_sentAt < kResendMs)
 			return;
 
 		s_sendNow = false;
 		s_sentDash = dash;
 		s_sentAllow = allow;
+		s_sentVersion = version;
 		s_sentAt = GetTickCount();
 		SendSettings();
 	}
@@ -315,12 +367,19 @@ namespace DashMacroSync
 	void RecvPacket(Packet* packet)
 	{
 		// The protocol number is the first byte in every version, so it can be read even when
-		// the rest of the packet has a different size or meaning.
+		// the rest of the packet has a different size or meaning. It is the Dash Button version
+		// the sender picked (10 = 1.0, 11 = 1.1).
 		if (packet->dataSize < 1)
 			return;
-		if (static_cast<uint8_t>(packet->data[0]) != DashMacroRules::kProtocol)
+		const uint8_t version = static_cast<uint8_t>(packet->data[0]);
+
+		// A player plays only against someone who picked the same version as themselves. A spectator
+		// follows the players, so it accepts every version it has rules for.
+		const bool known = DashMacroRules::IsKnownVersion(version);
+		if (!known || (version != MyVersion() && !IsSpectatorSafe()))
 		{
-			s_otherVersion[packet->steamID] = GetTickCount();
+			s_peers.erase(packet->steamID);
+			s_otherVersion[packet->steamID] = OtherVersion{ GetTickCount(), version };
 			return;
 		}
 		if (packet->dataSize != sizeof(Payload))
@@ -361,6 +420,32 @@ namespace DashMacroSync
 		return dashes;
 	}
 
+	int GetMyVersion()
+	{
+		return MyVersion();
+	}
+
+	int GetActiveVersion()
+	{
+		if (IsReplayMode())
+			return s_replayVersion;
+		// Online the rules are fixed when the match starts (see Latch); offline the setting is read live,
+		// like the checkbox.
+		if (IsOnlineMode() && s_latched && s_matchVersion != 0)
+			return s_matchVersion;
+		return MyVersion();
+	}
+
+	int GetReplayVersion()
+	{
+		return s_replayVersion;
+	}
+
+	void SetReplayVersion(int version)
+	{
+		s_replayVersion = DashMacroRules::SanitizeVersion(version);
+	}
+
 	bool IsDashMatch()
 	{
 		if (IsReplayMode())
@@ -389,11 +474,19 @@ namespace DashMacroSync
 
 	bool OpponentHasDifferentVersion()
 	{
+		const int version = OpponentVersion();
+		return version != 0 && version != MyVersion();
+	}
+
+	int OpponentVersion()
+	{
 		if (!IsShowingOpponent())
-			return false;
+			return 0;
 
 		const auto it = s_otherVersion.find(FindOpponentSteamID());
-		return it != s_otherVersion.end() && GetTickCount() - it->second <= kForgetMs;
+		if (it == s_otherVersion.end() || GetTickCount() - it->second.heardAt > kForgetMs)
+			return 0;
+		return it->second.version;
 	}
 
 	bool FailedToConfirm()
