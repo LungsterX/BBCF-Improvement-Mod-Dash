@@ -28,24 +28,29 @@ jobs:
           Write-Host "Installer exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "ATL install failed" }
 
-      - name: Build dinput8.dll (Release, Win32, v143)
-        shell: pwsh
-        run: msbuild BBCF_IM.vcxproj /m /nologo /v:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143
+      # The project's own post-build step (tools/package_release.ps1) runs Windows PowerShell and makes the
+      # real release zip. It is started from cmd with a clean module path, because inheriting PowerShell 7's
+      # makes it fail with "Get-FileHash is not recognized".
+      - name: Build and package (Release, Win32, v143)
+        shell: cmd
+        run: |
+          set "PSModulePath=%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules"
+          msbuild BBCF_IM.vcxproj /m /nologo /v:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143
 
-      - name: Package
+      - name: Find the package
         shell: pwsh
         run: |
-          $dll = Get-ChildItem -Recurse -Filter dinput8.dll -Path bin | Select-Object -First 1
-          if (-not $dll) { throw "dinput8.dll was not built" }
-          Write-Host "Built: $($dll.FullName) ($($dll.Length) bytes)"
-          New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item $dll.FullName out\dinput8.dll
-          Compress-Archive -Path out\dinput8.dll -DestinationPath BBCF-IM-TEST.zip
+          $zip = Get-ChildItem -Path bin -Recurse -Filter "BBCF.IM.win-x86.*.zip" | Select-Object -First 1
+          if (-not $zip) { throw "The release zip was not created" }
+          Write-Host "Package: $($zip.FullName) ($($zip.Length) bytes)"
+          "ZIP_PATH=$($zip.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      # Only the zip is published. update-manifest.json is deliberately NOT uploaded, so there is nothing for
+      # the auto-updater to read even if it ever looked at this release.
       - name: Publish pre-release (TEST)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "TEST-${{ github.run_number }}"
-          gh release create $tag out\dinput8.dll BBCF-IM-TEST.zip --prerelease --target "${{ github.sha }}" --title "(TEST) build ${{ github.run_number }}" --notes "TEST build of commit ${{ github.sha }}. Not a real release: it is a pre-release with a non-version tag, so the auto-updater ignores it. To try it: close the game, back up dinput8.dll in the BBCF folder, copy this dinput8.dll over it."
+          gh release create $tag $env:ZIP_PATH --prerelease --target "${{ github.sha }}" --title "(TEST) build ${{ github.run_number }}" --notes "TEST build of commit ${{ github.sha }}. Not a real release: it is a pre-release with a non-version tag, so the auto-updater ignores it. To try it: close the game, back up dinput8.dll in the BBCF folder, then copy dinput8.dll from this zip over it."
