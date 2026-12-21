@@ -111,6 +111,9 @@ void StartAsyncReplayUpload() {
 	// The usual upload rules above (own setting, other player's veto) apply to this database too.
 	if (DashMacroSync::IsDashMatch())
 	{
+		// Say which Dash Button rules the match was played with: the upload thread starts a moment later,
+		// when the match state may already be gone.
+		SetDashUploadVersion(DashMacroSync::GetActiveVersion());
 		CloseHandle(CreateThread(nullptr, 0, (LPTHREAD_START_ROUTINE)UploadDashReplayBinary, nullptr, 0, nullptr));
 		return;
 	}

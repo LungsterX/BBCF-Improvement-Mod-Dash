@@ -38,7 +38,9 @@ namespace DashMacroSync
 	// A replay file (0x10000 bytes, same layout as the game's replay buffer) that is known to come from a Dash
 	// match, e.g. downloaded from our replay database. Remembered by its key until the game closes; when it is
 	// loaded in Replay Theater, the Dash Button toggle is turned on. A note in the file still wins.
-	void MarkDashReplay(const void* replayFile);
+	// version: 10 or 11, as stored by the database for this replay; 0 when it didn't say (the replay then
+	// plays with the version picked in the Replay Theater dropdown, which starts as our own pick).
+	void MarkDashReplay(const void* replayFile, int version = 0);
 
 	// For the Online window.
 	bool IsShowingOpponent();          // online, matched, and this player is not spectating

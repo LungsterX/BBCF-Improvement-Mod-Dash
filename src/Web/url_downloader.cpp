@@ -4,6 +4,7 @@
 #include "Core/info.h"
 #include "Core/Settings.h"
 #include <vector>
+#include <atomic>
 #include "Overlay/Logger/ImGuiLogger.h"
 
 #include <wininet.h>
@@ -52,7 +53,30 @@ std::string DownloadUrl(std::wstring& wUrl)
 	return receivedData;
 }
 
-unsigned long DownloadUrlBinary(std::wstring& wUrl, void** outBuffer)
+int ReadDashVersionHeader(void* hInternetHandle)
+{
+	if (!hInternetHandle)
+		return 0;
+	char buf[64] = "X-Dash-Version"; // in: the header name, out: its value
+	DWORD len = sizeof(buf);
+	if (!HttpQueryInfoA((HINTERNET)hInternetHandle, HTTP_QUERY_CUSTOM, buf, &len, NULL))
+		return 0;
+	if (len != 3 || buf[0] < '0' || buf[0] > '9' || buf[1] != '.' || buf[2] < '0' || buf[2] > '9')
+		return 0;
+	return (buf[0] - '0') * 10 + (buf[2] - '0');
+}
+
+namespace
+{
+	std::atomic<int> s_dashUploadVersion{ 0 };
+}
+
+void SetDashUploadVersion(int version)
+{
+	s_dashUploadVersion = version;
+}
+
+unsigned long DownloadUrlBinary(std::wstring& wUrl, void** outBuffer, int* outDashVersion)
 {
 	std::string url(wUrl.begin(), wUrl.end());
 
@@ -79,6 +103,9 @@ unsigned long DownloadUrlBinary(std::wstring& wUrl, void** outBuffer)
 		InternetCloseHandle(connect);
 		return 0;
 	}
+
+	if (outDashVersion)
+		*outDashVersion = ReadDashVersionHeader(OpenAddress);
 
 	DWORD numberOfBytesRead = 0;
 	DWORD returnedBytesRead = 0;
@@ -300,7 +327,13 @@ int UploadDashReplayBinary() {
         return fail("Failed to open HTTP request.", e);
     }
 
-    CA2W wHeaders((std::string("Content-Type: application/octet-stream\r\nX-BBCF-Mod-Version: ") + MOD_VERSION + "\r\n").c_str());
+    // X-BBCF-Mod-Version is the build; X-BBCF-Dash-Version is the Dash Button rules the match was actually played with
+    // (a 1.1 build can play 1.0 rules), which is what the database files the replay under.
+    std::string headers = std::string("Content-Type: application/octet-stream\r\nX-BBCF-Mod-Version: ") + MOD_VERSION + "\r\n";
+    const int dashVersion = s_dashUploadVersion;
+    if (dashVersion >= 10 && dashVersion <= 99)
+        headers += "X-BBCF-Dash-Version: " + std::to_string(dashVersion / 10) + "." + std::to_string(dashVersion % 10) + "\r\n";
+    CA2W wHeaders(headers.c_str());
     HttpAddRequestHeaders(hRequest, wHeaders, (DWORD)wcslen(wHeaders), HTTP_ADDREQ_FLAG_REPLACE | HTTP_ADDREQ_FLAG_ADD);
 
     if (!HttpSendRequest(hRequest, NULL, 0, fileData.data(), fileSize)) {

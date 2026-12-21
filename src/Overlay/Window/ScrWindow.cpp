@@ -1893,6 +1893,25 @@ void ScrWindow::DrawLocalReplaysBody() {
                 ImGui::SameLine();
                 ImGui::ShowHelpMarker("On: replays of matches where both players used the Dash Button (our own database). Off: the usual replay database. After changing it, press Load to fill the list again.");
 
+                // Only the Dash Button database knows which Dash Button version a match was played with.
+                if (Settings::settingsIni.replayDbUseDash) {
+                    const int pickedVersion = Settings::settingsIni.replayDbDashVersion;
+                    const char* versionLabel = pickedVersion == 10 ? "1.0" : pickedVersion == 11 ? "1.1" : "<any>";
+                    if (ImGui::BeginCombo("Dash Button version##replay_db_dash_version", versionLabel)) {
+                        const struct { int value; const char* label; } options[] = { { 0, "<any>" }, { 10, "1.0" }, { 11, "1.1" } };
+                        for (const auto& option : options) {
+                            if (ImGui::Selectable(option.label, pickedVersion == option.value) && pickedVersion != option.value) {
+                                Settings::settingsIni.replayDbDashVersion = option.value;
+                                Settings::changeSetting("ReplayDbDashVersion", std::to_string(option.value));
+                                page = 0;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                    ImGui::SameLine();
+                    ImGui::ShowHelpMarker("Only list matches played with this Dash Button version (the rules are explained in the F2 window, Dash Button section). <any> lists every version. Press Load to fill the list again. A replay always plays with the version it was recorded with.");
+                }
+
                 if (ImGui::BeginCombo("character1##replay_db_character", character1 == -1 ? "<any>" : getCharacterNameByIndexA(character1).c_str())) {
 
                     if (ImGui::Selectable("<any>", character1 == -1)) character1 = -1;
@@ -1943,7 +1962,7 @@ void ScrWindow::DrawLocalReplaysBody() {
                 ImGui::ShowHelpMarker(Messages.Replay_list_page_tooltip());
 
                 if (ImGui::Button("Load##replay_db"))
-                    g_rep_manager.load_replay_list_from_db(page, character1, player1, character2, player2);
+                    g_rep_manager.load_replay_list_from_db(page, character1, player1, character2, player2, Settings::settingsIni.replayDbDashVersion);
                 ImGui::SameLine();
                 ImGui::ShowHelpMarker(Messages.Replay_db_search_tooltip());
                 // TODO: instead of Load button, we could use view_changed and debounce

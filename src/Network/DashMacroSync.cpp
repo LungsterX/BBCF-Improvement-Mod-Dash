@@ -60,8 +60,9 @@ namespace
 	// Replay Theater: one switch for the whole match (a match is a Dash match or it is not).
 	bool s_replayDash = false;
 	uint64_t s_replayKey = 0; // which loaded replay the boxes were last set for
-	// Keys of replays known to be Dash matches (see MarkDashReplay).
-	std::set<uint64_t> s_dashReplayKeys;
+	// Keys of replays known to be Dash matches (see MarkDashReplay), with the Dash Button version the database
+	// says each was played with (10 or 11; 0 = the database didn't say).
+	std::map<uint64_t, uint8_t> s_dashReplayKeys;
 	std::mutex s_dashReplayKeysMutex;
 
 	// A note that older builds wrote at the end of replay files. This build never writes or
@@ -259,7 +260,7 @@ namespace DashMacroSync
 		s_replayDash = on;
 	}
 
-	void MarkDashReplay(const void* replayFile)
+	void MarkDashReplay(const void* replayFile, int version)
 	{
 		if (!replayFile)
 			return;
@@ -267,7 +268,7 @@ namespace DashMacroSync
 		if (key == 0)
 			return;
 		std::lock_guard<std::mutex> lock(s_dashReplayKeysMutex);
-		s_dashReplayKeys.insert(key);
+		s_dashReplayKeys[key] = DashMacroRules::IsKnownVersion(version) ? static_cast<uint8_t>(version) : 0;
 	}
 
 	void OnUpdate()
@@ -305,14 +306,23 @@ namespace DashMacroSync
 				else
 				{
 					bool known;
+					uint8_t dbVersion = 0;
 					{
 						std::lock_guard<std::mutex> lock(s_dashReplayKeysMutex);
-						known = s_dashReplayKeys.count(key) != 0;
+						const auto it = s_dashReplayKeys.find(key);
+						known = it != s_dashReplayKeys.end();
+						if (known)
+							dbVersion = it->second;
 					}
-					// A replay from our database is a Dash match.
+					// A replay from our database is a Dash match, played with the Dash Button version the
+					// database stored for it. Without one (an old database) the version stays our own pick.
 					s_replayDash = known;
 					if (known)
-						LOG(2, "DashMacro replay from the Dash database: on\n");
+					{
+						if (dbVersion != 0)
+							s_replayVersion = dbVersion;
+						LOG(2, "DashMacro replay from the Dash database: on, version=%d\n", (int)s_replayVersion);
+					}
 				}
 			}
 		}

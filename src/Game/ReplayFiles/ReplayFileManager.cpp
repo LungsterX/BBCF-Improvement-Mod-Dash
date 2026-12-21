@@ -147,6 +147,8 @@ void replace_all(
                 NULL
             );
             if (dwStatusCode != 200) { return false; }
+            // The Dash database says which Dash Button version the replay was played with.
+            const int dashVersion = ReadDashVersionHeader(hRequest);
 
 
         if (hRequest) {
@@ -166,7 +168,7 @@ void replace_all(
         if (total_bytes_read == REPLAY_FILE_SIZE && !dashHost.empty() &&
             (url.compare(0, 8 + dashHost.size(), "https://" + dashHost) == 0 ||
              url.compare(0, 7 + dashHost.size(), "http://" + dashHost) == 0)) {
-            DashMacroSync::MarkDashReplay(buffer);
+            DashMacroSync::MarkDashReplay(buffer, dashVersion);
         }
 
         return total_bytes_read > 0;
@@ -452,7 +454,7 @@ std::string url_escape(std::string s) {
     return s;
 }
 
-void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::string player1, int character2, std::string player2) {
+void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::string player1, int character2, std::string player2, int dashVersion) {
 
     HINTERNET hInternet = NULL, hConnect = NULL, hRequest = NULL;
     // Two databases: the usual community one (bbreplay.ovh, as before) or the Dash Button one (host,
@@ -470,6 +472,9 @@ void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::
     if (player1 != "") urlPath += "&p1=" + url_escape(player1);
     if (character2 != -1) urlPath += "&p2_character_id=" + std::to_string(character2);
     if (player2 != "") urlPath += "&p2=" + url_escape(player2);
+    // Only the Dash Button database has versions: 10 -> 1.0, 11 -> 1.1, 0 = every version.
+    if (useDash && dashVersion >= 10 && dashVersion <= 99)
+        urlPath += "&dash_version=" + std::to_string(dashVersion / 10) + "." + std::to_string(dashVersion % 10);
 
     hInternet = InternetOpen(L"im", INTERNET_OPEN_TYPE_DIRECT, NULL, NULL, 0);
     if (!hInternet) {
@@ -575,7 +580,8 @@ void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::
             downloadHost = utf8_to_utf16(g_modVals.uploadReplayDataHost);
             downloadPort = (INTERNET_PORT)g_modVals.uploadReplayDataPort;
         }
-        const unsigned long downloaded = DownloadUrlBinary(downloadScheme + downloadHost + L":" + std::to_wstring((int)downloadPort) + L"/download/" + utf8_to_utf16(page_filenames[j]), (void**)&rp);
+        int replayDashVersion = 0;
+        const unsigned long downloaded = DownloadUrlBinary(downloadScheme + downloadHost + L":" + std::to_wstring((int)downloadPort) + L"/download/" + utf8_to_utf16(page_filenames[j]), (void**)&rp, useDash ? &replayDashVersion : nullptr);
 
         // The Dash database always sends exactly one replay file; anything shorter is an error page.
         if (rp == 0 || (useDash && downloaded != REPLAY_FILE_SIZE) || !check_file_validity(rp) || strncmp((char*)rp, "<!", 2) == 0) {
@@ -586,7 +592,7 @@ void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::
         // Every replay in the Dash database is a Dash match: remember it, so that loading it turns on the
         // Dash Button toggle in Replay Theater (see DashMacroSync::OnUpdate).
         if (useDash)
-            DashMacroSync::MarkDashReplay(rp);
+            DashMacroSync::MarkDashReplay(rp, replayDashVersion);
 
         std::ofstream file(new_name, std::fstream::binary);
         file.write((char*)rp, sizeof(*rp));

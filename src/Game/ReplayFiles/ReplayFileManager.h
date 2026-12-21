@@ -34,7 +34,8 @@ public:
 	void load_replay_list_default();
 	void load_replay_list_default_repair();
 	void load_replay_list_from_archive(int page);
-	void load_replay_list_from_db(int page, int character1 = -1, std::string player1 = "", int character2 = -1, std::string player2 = "");
+	// dashVersion: only the Dash Button database; 10 / 11 = only replays played with that Dash Button version, 0 = all.
+	void load_replay_list_from_db(int page, int character1 = -1, std::string player1 = "", int character2 = -1, std::string player2 = "", int dashVersion = 0);
 
 	int get_selected_replay_index();
 	int set_selected_replay_index(int i, bool wrap = false);
