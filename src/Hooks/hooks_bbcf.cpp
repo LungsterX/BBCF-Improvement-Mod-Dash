@@ -10083,33 +10083,17 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	char* ownTable = character + kFlagTables + facingSide * kTableStride;
 	char* otherTable = character + kFlagTables + (1 - facingSide) * kTableStride;
 
-	// 1.2, Dash + attack out of a walk. The walk state cannot dash but can attack, so the attack
-	// would come out alone. For the press frame and the next one, only the dash and a neutral
-	// direction are shown; the game still counts the button as pressed afterwards, so it comes out
-	// of the dash. The second frame is remembered in the game's own dash timer (rolls back safely).
-	constexpr uint8_t kWalkAttackMark = 12;    // well above the 5 an ordinary press stores
-	constexpr uint8_t kWalkAttackMarked = 8;
-	bool delayAttack = false;
-	if (DashMacroRules::WalkAttackAfterDash(rules) && !holdingBack && !airborne)
-	{
-		if (held == 1 && walking && attackPressed)
-		{
-			// A quarter or half circle motion is left alone, so specials and supers still come out.
-			bool motion = false;
-			for (int i = 0xAC; i <= 0xB3; ++i)
-				motion = motion || ownTable[i] != 0;
-			if (!motion)
-			{
-				timers[facingSide] = kWalkAttackMark;
-				delayAttack = true;
-			}
-		}
-		else if ((held == 0 || held == 2) && timers[facingSide] >= kWalkAttackMarked)
-		{
-			timers[facingSide] = 3;
-			delayAttack = true;
-		}
-	}
+	// 1.2, Dash + attack out of a walk. Each state has a mask of the move types it allows
+	// (CharData+0x2264, see docs/Research/TriggerTimingInvestigation.md). Walking does not allow a
+	// dash, so only the attack came out. Allow the dash for these frames: the game then handles
+	// both on the same frame, as it does from standing. A state change resets the mask.
+	constexpr int kAllowedMoves = 0x2264;
+	constexpr unsigned kAllowForwardDash = 0x8;
+	constexpr unsigned kAllowBackDash = 0x40;
+	unsigned& allowedMoves = *reinterpret_cast<unsigned*>(character + kAllowedMoves);
+	const unsigned allowedBefore = allowedMoves;
+	if (DashMacroRules::DashAttackFromWalk(rules) && held >= 1 && held <= 3 && walking && attackPressed)
+		allowedMoves |= holdingBack ? kAllowBackDash : kAllowForwardDash;
 
 	{
 		// Diagnostic, first test of Dash + attack out of a walk: on the frame the Dash Button is pressed together
@@ -10124,26 +10108,16 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 			for (int i = 0; i < kTableStride && used < (int)sizeof(list) - 8; ++i)
 				if (ownTable[i] != 0)
 					used += _snprintf_s(list + used, sizeof(list) - used, _TRUNCATE, " %02X", i);
-			LOG(2, "[DashButton] P%d attack+Dash press: action %.24s, direction %d, buttons A-D held frames %d %d %d %d, flags set:%s\n",
+			LOG(2, "[DashButton] P%d attack+Dash press: action %.24s, direction %d, buttons A-D held frames %d %d %d %d, allowed moves %08X, flags set:%s\n",
 				playerIndex + 1, action, direction,
 				*reinterpret_cast<int*>(character + kAttackHeldFrames),
 				*reinterpret_cast<int*>(character + kAttackHeldFrames + 4),
 				*reinterpret_cast<int*>(character + kAttackHeldFrames + 8),
-				*reinterpret_cast<int*>(character + kAttackHeldFrames + 12), list);
+				*reinterpret_cast<int*>(character + kAttackHeldFrames + 12), allowedBefore, list);
 		}
 	}
 
-	if (delayAttack)
-	{
-		for (char* table : { ownTable, otherTable })
-		{
-			for (int i = 0; i < kTableStride; ++i)
-				if (i != kFlagDash && i != kFlagDashBuffered)
-					table[i] = 0;
-			DashMacroShowDirection(table, kShowNeutral);
-		}
-	}
-	else if (held == 1 && bangOverdrive && direction > 3)
+	if (held == 1 && bangOverdrive && direction > 3)
 	{
 		// 1 / 2 / 3 do nothing on the ground, so they are left alone.
 		const bool screenRight = direction == 6 || direction == 9;

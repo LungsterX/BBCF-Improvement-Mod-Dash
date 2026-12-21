@@ -741,8 +741,8 @@ namespace
 			"on a later frame (for example Dash, then 2B on the next frame), the dash still comes out, so "
 			"dashing crouching normals still work.\n\n"
 			"1.2 - As 1.1. A dash keeps the direction you physically held if your character turns around as "
-			"it starts (after crossing over in the air). Pressing Dash and an attack while walking dashes "
-			"first, then attacks.";
+			"it starts (after crossing over in the air). Pressing Dash and an attack while walking gives the dash "
+			"and the attack on the same frame, as from standing.";
 	}
 }
 

@@ -42,8 +42,8 @@ namespace DashMacroRules
 		return version >= kVersion12;
 	}
 
-	// 1.2: Dash and an attack pressed out of a walk dash first, then attack.
-	inline bool WalkAttackAfterDash(int version)
+	// 1.2: Dash and an attack pressed while walking both come out, as they do from standing.
+	inline bool DashAttackFromWalk(int version)
 	{
 		return version >= kVersion12;
 	}
