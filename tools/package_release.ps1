@@ -13,15 +13,15 @@ $infoPath = Join-Path $repoRoot "src\Core\info.h"
 $infoText = Get-Content -Raw $infoPath
 
 if ([string]::IsNullOrWhiteSpace($Tag)) {
-    # MOD_VERSION is built from numbers (see info.h): v<base major>.<minor>.<patch>+<dash major>.<dash minor>
+    # MOD_VERSION is built from numbers (see info.h): v<base major>.<minor>.<patch>.<build>+<dash major>.<dash minor>
     $parts = @{}
-    foreach ($name in @("MOD_BASE_VERSION_MAJOR", "MOD_BASE_VERSION_MINOR", "MOD_BASE_VERSION_PATCH", "MOD_DASH_VERSION_MAJOR", "MOD_DASH_VERSION_MINOR")) {
+    foreach ($name in @("MOD_BASE_VERSION_MAJOR", "MOD_BASE_VERSION_MINOR", "MOD_BASE_VERSION_PATCH", "MOD_BASE_VERSION_BUILD", "MOD_DASH_VERSION_MAJOR", "MOD_DASH_VERSION_MINOR")) {
         if ($infoText -notmatch ('#define\s+' + $name + '\s+(\d+)')) {
             throw "Could not read $name from $infoPath"
         }
         $parts[$name] = $Matches[1]
     }
-    $Tag = "v{0}.{1}.{2}+{3}.{4}" -f $parts["MOD_BASE_VERSION_MAJOR"], $parts["MOD_BASE_VERSION_MINOR"], $parts["MOD_BASE_VERSION_PATCH"], $parts["MOD_DASH_VERSION_MAJOR"], $parts["MOD_DASH_VERSION_MINOR"]
+    $Tag = "v{0}.{1}.{2}.{3}+{4}.{5}" -f $parts["MOD_BASE_VERSION_MAJOR"], $parts["MOD_BASE_VERSION_MINOR"], $parts["MOD_BASE_VERSION_PATCH"], $parts["MOD_BASE_VERSION_BUILD"], $parts["MOD_DASH_VERSION_MAJOR"], $parts["MOD_DASH_VERSION_MINOR"]
 }
 
 if ($infoText -notmatch '#define\s+MOD_MINIMUM_FROM_VERSION\s+"([^"]+)"') {
