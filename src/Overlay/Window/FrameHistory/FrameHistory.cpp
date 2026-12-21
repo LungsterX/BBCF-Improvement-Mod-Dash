@@ -348,6 +348,9 @@ void FrameHistory::applyActiveFrames(CharData* player1, CharData* player2, State
             if (!m_activeSeen[pi] && !st.is_new) {
                 for (auto it = queue.rbegin(); it != queue.rend(); ++it) {
                     PlayerFrameState& past = (*it)[pi];
+                    if (past.isFlash) {
+                        continue;
+                    }
                     if ((past.kind & kOffenseOrSpecial) != FrameKind::Idle
                         && (past.kind & (FrameKind::Active | FrameKind::Defense)) == FrameKind::Idle) {
                         past.kind = (past.kind & FrameKind::Misc & FrameKind::NotSpecial) | FrameKind::Startup;
@@ -412,6 +415,17 @@ void FrameHistory::updateHistory(bool resetting, bool countEmptyFrames, int maxH
 
     // update the player states, return their parsed versions
     StatePair states = {   };
+
+    if (flashMask != 0 && Settings::settingsIni.frameHistoryShowSuperflash) {
+        // Added without touching the state tracking, so the columns after the flash are unchanged.
+        StatePair flash = {};
+        flash[0].isFlash = flash[1].isFlash = true;
+        while (queue.size() >= (size_t)maxHistoryFrames) {
+            queue.pop_front();
+        }
+        queue.push_back(flash);
+        ++m_pushed;
+    }
 
     if (!getPlayerFrameStates(p1, p2, &states, flashMask)) {
         return;

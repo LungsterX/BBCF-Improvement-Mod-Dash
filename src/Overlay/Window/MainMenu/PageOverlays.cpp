@@ -382,6 +382,15 @@ namespace MainMenu
 			ImGui::ShowHelpMarkerSameLine(L("Adds a pattern on top of each color so the states can be told apart without relying on color: vertical lines blockstun, a cross hitstun, diagonal lines active, horizontal lines recovery, dots special. Startup stays plain.").c_str());
 
 			ImGui::HorizontalSpacing();
+			bool showFlash = Settings::settingsIni.frameHistoryShowSuperflash;
+			if (ImGui::CheckboxWrapped(L("Show Super Flash Frames").c_str(), &showFlash))
+			{
+				Settings::settingsIni.frameHistoryShowSuperflash = showFlash;
+				Settings::changeSetting("FrameHistoryShowSuperflash", showFlash ? "1" : "0");
+			}
+			ImGui::ShowHelpMarkerSameLine(L("Draws the super flash as light grey squares. They are not counted in Startup, Current or Total.").c_str());
+
+			ImGui::HorizontalSpacing();
 			bool showNumbers = Settings::settingsIni.frameHistoryShowNumbers;
 			if (ImGui::CheckboxWrapped(L("Show Numbers").c_str(), &showNumbers))
 			{

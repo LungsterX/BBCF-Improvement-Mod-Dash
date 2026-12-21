@@ -72,6 +72,8 @@ private:
 	// flash
 	unsigned m_flashMask = 0;
 	bool m_flashUp[kPlayers] = {};
+	bool m_flagSeen[kPlayers] = {};  // the game's flag on the latest world tick
+	bool m_frozen[kPlayers] = {};    // the flag on the tick before: the real flash frames
 	int m_flashFrames[kPlayers] = {};
 	int m_flashPeak[kPlayers] = {};
 	int m_flashLogTicks[kPlayers] = {};

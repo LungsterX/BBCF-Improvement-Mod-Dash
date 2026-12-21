@@ -76,7 +76,14 @@ void FrameDataStats::Update(const CharData* p1, const CharData* p2, int worldFra
 	for (int p = 0; p < kPlayers; ++p)
 	{
 		const int value = chars[p]->superflashTime;
-		const bool up = value > 0;
+		// The flag comes up one frame before the freeze: on that frame the move still advances,
+		// so it is a normal startup frame. The flash frames are the flag delayed by one world tick.
+		if (worldTimeMoved)
+		{
+			m_frozen[p] = m_flagSeen[p];
+			m_flagSeen[p] = value > 0;
+		}
+		const bool up = m_frozen[p];
 
 		if (up && !m_flashUp[p])
 		{

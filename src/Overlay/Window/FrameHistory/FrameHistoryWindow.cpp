@@ -40,7 +40,8 @@ static std::vector<int> RunNumbers(const StatePairQueue& queue, int player) {
 	const size_t n = queue.size();
 	std::vector<int> run(n, 0), out(n, 0);
 	std::vector<size_t> real;
-	for (size_t i = 0; i < n; ++i) real.push_back(i);
+	for (size_t i = 0; i < n; ++i)
+		if (!queue[i][player].isFlash) real.push_back(i);
 	for (size_t j = 0; j < real.size(); ++j) {
 		const size_t i = real[j];
 		const FrameKind k = RunKind(queue[i][player].kind);
@@ -60,7 +61,7 @@ static std::vector<int> RunNumbers(const StatePairQueue& queue, int player) {
 // meter shows. A move is a string of attack frames (startup, active, recovery, specials) with
 // no idle or stun frame in between, so 5B into 5C is one move and the count stops at the
 // first gap. All three numbers are live from the first frame of the string:
-//   Startup = counts up while the move is in startup and stops at the first active frame.
+//   Startup = the latest attack's; counts up while it is in startup, stops at its first active frame.
 //   Current = the player's animation frame now (actionTime), "--" once the animation is over.
 //   Total   = frames in the string so far; never lower than Current. It stays after the string
 //             ends and only starts over when a new string begins.
@@ -85,26 +86,43 @@ static bool IsAttackFrame(FrameKind kind) {
 static void UpdateMove(const StatePairQueue& queue, int player) {
 	std::vector<const PlayerFrameState*> frames;
 	for (const StatePair& column : queue)
-		frames.push_back(&column[player]);
+		if (!column[player].isFlash)
+			frames.push_back(&column[player]);
 	const int n = static_cast<int>(frames.size());
 	s_currentFrame[player] = -1;
 	if (n > 0 && IsAttackFrame(frames[n - 1]->kind)) {
 		int begin = n - 1;
 		while (begin > 0 && IsAttackFrame(frames[begin - 1]->kind)) --begin;
 		const int len = n - begin;
+		// Startup is the latest attack's: a new state that opens with startup, after the one
+		// before it already went active, starts the count again (5B cancelled into a super).
+		int moveBegin = begin;
 		int activeAt = -1;
+		int earlierStartup = 0; // of the attack before, if any
 		for (int i = begin; i < n; ++i) {
-			if (static_cast<int>(RunKind(frames[i]->kind) & FrameKind::Active) != 0) { activeAt = i - begin + 1; break; }
+			if (activeAt > 0 && frames[i]->is_new &&
+			    static_cast<int>(RunKind(frames[i]->kind) & FrameKind::Startup) != 0) {
+				earlierStartup = activeAt;
+				moveBegin = i;
+				activeAt = -1;
+			}
+			if (activeAt < 0 && static_cast<int>(RunKind(frames[i]->kind) & FrameKind::Active) != 0)
+				activeAt = i - moveBegin + 1;
 		}
 		const int current = frames[n - 1]->actionTime;
 		s_currentFrame[player] = current >= 0 ? current : -1;
 		LastMove& live = s_liveMove[player];
 		live.valid = true;
-		live.startup = activeAt > 0 ? activeAt : len;     // counts up until the first active frame
+		live.startup = activeAt > 0 ? activeAt : n - moveBegin; // counts up until the first active frame
 		live.total = (std::max)(len, s_currentFrame[player]); // Current never passes Total
 		s_stringRunning[player] = true;
 		if (activeAt > 0)
 			s_lastMove[player] = live;
+		else if (earlierStartup > 0) {
+			// Not (yet) an attack: if the string ends here, the attack before it stays shown.
+			s_lastMove[player] = live;
+			s_lastMove[player].startup = earlierStartup;
+		}
 		return;
 	}
 	// not attacking now: Current is "--"; Total / Startup stay as they were
@@ -159,12 +177,13 @@ static int LastStunRun(const StatePairQueue& queue, int player, bool& blocked, i
 	blocked = false;
 	startIndex = -1;
 	int i = static_cast<int>(queue.size()) - 1;
-	while (i >= 0 && static_cast<int>(queue[i][player].kind & FrameKind::Defense) == 0) --i;
+	while (i >= 0 && (queue[i][player].isFlash || static_cast<int>(queue[i][player].kind & FrameKind::Defense) == 0)) --i;
 	if (i < 0) return 0;
 	blocked = static_cast<int>(queue[i][player].kind & FrameKind::Blockstun) != 0;
 	int len = 0;
 	startIndex = i;
 	while (i >= 0) {
+		if (queue[i][player].isFlash) { --i; continue; }
 		const FrameKind k = queue[i][player].kind;
 		if (static_cast<int>(k & FrameKind::Defense) == 0) break;
 		if ((static_cast<int>(k & FrameKind::Blockstun) != 0) != blocked) break;
@@ -640,6 +659,8 @@ void FrameHistoryWindow::Draw()
 		// Colors for main state row
 		std::array<float, 3> c1 = kindtoColor(p1s.kind);
 		std::array<float, 3> c2 = kindtoColor(p2s.kind);
+		if (p1s.isFlash)
+			c1 = c2 = { 0.85f, 0.85f, 0.85f };
 
 		ImColor inv_p1 = bool(p1s.invul & Attribute::GP) ? color_gp : color_inv;
 		ImColor inv_p2 = bool(p2s.invul & Attribute::GP) ? color_gp : color_inv;
@@ -653,6 +674,9 @@ void FrameHistoryWindow::Draw()
 			numbers.push_back({ pos, runs1[queue.size() - 1 - frame_idx] });
 			if (IsHovering(pos, width, height))
 			{
+					if (p1s.isFlash)
+					ImGui::SetTooltip("Super flash");
+				else
 					ImGui::SetTooltip("P1: %s (actionTime %d)\n%s", kindToString(p1s.kind), p1s.actionTime, p1s.stateName);
 			}
 		}
@@ -686,7 +710,10 @@ void FrameHistoryWindow::Draw()
 			numbers.push_back({ pos, runs2[queue.size() - 1 - frame_idx] });
 			if (IsHovering(pos, width, height))
 			{
-					ImGui::SetTooltip("P2: %s (actionTime %d)\n%s", kindToString(p2s.kind), p2s.actionTime, p2s.stateName);
+					if (p2s.isFlash)
+						ImGui::SetTooltip("Super flash");
+					else
+						ImGui::SetTooltip("P2: %s (actionTime %d)\n%s", kindToString(p2s.kind), p2s.actionTime, p2s.stateName);
 			}
 		}
 

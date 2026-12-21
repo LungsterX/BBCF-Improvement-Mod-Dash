@@ -469,6 +469,7 @@ SETTING(bool, frameHistoryShowAnimStartTicks, "FrameHistoryShowAnimStartTicks", 
 // Hatch patterns on the squares of the Input History bar so the states can be told apart without colors.
 SETTING(bool, frameHistoryColorblindHatches, "FrameHistoryColorblindHatches", "0");
 // Run-length numbers on the squares of the Input History bar.
+SETTING(bool, frameHistoryShowSuperflash, "FrameHistoryShowSuperflash", "0");
 SETTING(bool, frameHistoryShowNumbers, "FrameHistoryShowNumbers", "1");
 // Dummy-action trigger markers (the small triangles) on the Input History bar.
 SETTING(bool, frameHistoryShowTriggerMarkers, "FrameHistoryShowTriggerMarkers", "1");

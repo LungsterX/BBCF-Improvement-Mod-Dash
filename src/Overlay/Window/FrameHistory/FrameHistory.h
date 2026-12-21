@@ -96,6 +96,8 @@ public:
     Attribute attack = Attribute::N;
     // Boolean to signify that this frame is the first from the current state
     bool is_new = false;
+    // A super flash frame: only drawn, never part of Startup, Current, Total or a run.
+    bool isFlash = false;
     bool loggable = true;
     // The player's state (animation) name in this column, for the hover text.
     char stateName[32] = {};
