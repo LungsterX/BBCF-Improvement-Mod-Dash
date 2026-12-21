@@ -10024,9 +10024,18 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 		*reinterpret_cast<int*>(character + carrierHeldOffset) = held;
 	}
 
+	const int rules = DashMacroSync::GetActiveVersion();
+
 	for (int side = 0; side < 2; ++side)
 	{
 		char* flags = character + kFlagTables + side * kTableStride;
+
+		// Table 0 is read if the character faces right when the move starts, table 1 if it faces
+		// left. It can turn around in between (after crossing over in the air), so from 1.2 each
+		// table gets its own answer for the direction physically held.
+		const bool backHere = !DashMacroRules::PerFacingDirection(rules) ? holdingBack
+			: side == 0 ? (direction == 1 || direction == 4 || direction == 7)
+			: (direction == 3 || direction == 6 || direction == 9);
 		// Only the Taunt carrier takes the real taunt away. With SP as the carrier the Taunt
 		// button is left completely alone.
 		if (!carrierIsSpecial)
@@ -10039,14 +10048,18 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 			else if (direction == 2)
 				flags[kFlagNine22] |= 1;
 			else if (direction == 4 || direction == 6)
-				flags[holdingBack ? kFlagNine44 : kFlagNine66] |= 1;
+				flags[backHere ? kFlagNine44 : kFlagNine66] |= 1;
 		}
 
 		if (nineVerticalDash)
 			continue;
 
-		if (holdingBack)
+		if (backHere)
 		{
+			// No forward dash may stay buffered in a table where this press is a backdash.
+			if (held == 1 && DashMacroRules::PerFacingDirection(rules))
+				timers[side] = 0;
+
 			// Like a real 44: up to 3 frames, gone as soon as back is released.
 			if (held >= 1 && held <= 3)
 				flags[kFlagBackDash] |= 1;
@@ -10070,6 +10083,34 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	char* ownTable = character + kFlagTables + facingSide * kTableStride;
 	char* otherTable = character + kFlagTables + (1 - facingSide) * kTableStride;
 
+	// 1.2, Dash + attack out of a walk. The walk state cannot dash but can attack, so the attack
+	// would come out alone. For the press frame and the next one, only the dash and a neutral
+	// direction are shown; the game still counts the button as pressed afterwards, so it comes out
+	// of the dash. The second frame is remembered in the game's own dash timer (rolls back safely).
+	constexpr uint8_t kWalkAttackMark = 12;    // well above the 5 an ordinary press stores
+	constexpr uint8_t kWalkAttackMarked = 8;
+	bool delayAttack = false;
+	if (DashMacroRules::WalkAttackAfterDash(rules) && !holdingBack && !airborne)
+	{
+		if (held == 1 && walking && attackPressed)
+		{
+			// A quarter or half circle motion is left alone, so specials and supers still come out.
+			bool motion = false;
+			for (int i = 0xAC; i <= 0xB3; ++i)
+				motion = motion || ownTable[i] != 0;
+			if (!motion)
+			{
+				timers[facingSide] = kWalkAttackMark;
+				delayAttack = true;
+			}
+		}
+		else if ((held == 0 || held == 2) && timers[facingSide] >= kWalkAttackMarked)
+		{
+			timers[facingSide] = 3;
+			delayAttack = true;
+		}
+	}
+
 	{
 		// Diagnostic, first test of Dash + attack out of a walk: on the frame the Dash Button is pressed together
 		// with an attack button, write down which input flags the game has raised for this side. Pressing it
@@ -10092,7 +10133,17 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 		}
 	}
 
-	if (held == 1 && bangOverdrive && direction > 3)
+	if (delayAttack)
+	{
+		for (char* table : { ownTable, otherTable })
+		{
+			for (int i = 0; i < kTableStride; ++i)
+				if (i != kFlagDash && i != kFlagDashBuffered)
+					table[i] = 0;
+			DashMacroShowDirection(table, kShowNeutral);
+		}
+	}
+	else if (held == 1 && bangOverdrive && direction > 3)
 	{
 		// 1 / 2 / 3 do nothing on the ground, so they are left alone.
 		const bool screenRight = direction == 6 || direction == 9;

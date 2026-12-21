@@ -15,12 +15,13 @@ namespace DashMacroRules
 	// added, bump MOD_DASH_VERSION_MINOR and teach IsKnownVersion about it.
 	constexpr uint8_t kVersion10 = 10;
 	constexpr uint8_t kVersion11 = 11;
+	constexpr uint8_t kVersion12 = 12;
 	constexpr uint8_t kLatestVersion = MOD_DASH_VERSION_MAJOR * 10 + MOD_DASH_VERSION_MINOR;
-	static_assert(kLatestVersion == kVersion11, "info.h has a Dash Button version this build has no rules for");
+	static_assert(kLatestVersion == kVersion12, "info.h has a Dash Button version this build has no rules for");
 
 	inline bool IsKnownVersion(int version)
 	{
-		return version == kVersion10 || version == kVersion11;
+		return version == kVersion10 || version == kVersion11 || version == kVersion12;
 	}
 
 	// The value stored in settings.ini, or the newest version when it holds something unknown.
@@ -33,6 +34,18 @@ namespace DashMacroRules
 	inline bool DownPressLocked(int version)
 	{
 		return version >= kVersion11;
+	}
+
+	// 1.2: forward or back is worked out separately for each facing, so a side switch cannot flip a dash.
+	inline bool PerFacingDirection(int version)
+	{
+		return version >= kVersion12;
+	}
+
+	// 1.2: Dash and an attack pressed out of a walk dash first, then attack.
+	inline bool WalkAttackAfterDash(int version)
+	{
+		return version >= kVersion12;
 	}
 
 	constexpr uint8_t kBaseMajor = MOD_BASE_VERSION_MAJOR;

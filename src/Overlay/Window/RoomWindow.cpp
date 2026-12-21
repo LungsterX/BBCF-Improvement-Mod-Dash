@@ -715,17 +715,18 @@ namespace
 		return std::to_string(version / 10) + "." + std::to_string(version % 10);
 	}
 
-	// The two Dash Button versions, as a dropdown. Returns true when the pick changed, with the new
-	// version (10 or 11) in `version`.
+	// The Dash Button versions, as a dropdown. Returns true when the pick changed, with the new
+	// version (10, 11 or 12) in `version`.
 	bool DrawDashVersionCombo(const char* id, int& version)
 	{
-		static const char* const kItems[] = { "1.0", "1.1" };
-		int index = version == DashMacroRules::kVersion10 ? 0 : 1;
+		static const char* const kItems[] = { "1.0", "1.1", "1.2" };
+		int index = version == DashMacroRules::kVersion10 ? 0 : version == DashMacroRules::kVersion11 ? 1 : 2;
 		ImGui::SetNextItemWidth(ImGui::CalcTextSize("1.0").x + ImGui::GetFrameHeight()
 			+ ImGui::GetStyle().FramePadding.x * 2.0f);
 		if (!ImGui::Combo(id, &index, kItems, IM_ARRAYSIZE(kItems)))
 			return false;
-		version = index == 0 ? DashMacroRules::kVersion10 : DashMacroRules::kVersion11;
+		version = index == 0 ? DashMacroRules::kVersion10
+			: index == 1 ? DashMacroRules::kVersion11 : DashMacroRules::kVersion12;
 		return true;
 	}
 
@@ -738,7 +739,10 @@ namespace
 			"Down-Forward) does not dash, on the ground or in the air. Only the direction you hold on the "
 			"frame you press the Dash Button counts. If you press Dash with a valid direction and press Down "
 			"on a later frame (for example Dash, then 2B on the next frame), the dash still comes out, so "
-			"dashing crouching normals still work.";
+			"dashing crouching normals still work.\n\n"
+			"1.2 - As 1.1. A dash keeps the direction you physically held if your character turns around as "
+			"it starts (after crossing over in the air). Pressing Dash and an attack while walking dashes "
+			"first, then attacks.";
 	}
 }
 
