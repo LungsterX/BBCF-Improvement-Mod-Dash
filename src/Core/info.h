@@ -1,15 +1,15 @@
 #pragma once
-// Version = the 8.9.4 base mod + a build number + the Dash Button version, written "v8.9.4.1+1.1". Everything
+// Version = the 9.0.0 base mod + a build number + the Dash Button version, written "v9.0.0.1+1.1". Everything
 // that reads MOD_VERSION (update check, release tags, online display, save snapshots) sees all three parts,
 // and the Dash Button protocol number is built from the Dash Button numbers below.
 // - To release an update that does NOT change the Dash Button rules (UI, replay database, fixes), raise
-//   MOD_BASE_VERSION_BUILD (v8.9.4.1+1.1 -> v8.9.4.2+1.1). The updater sees a higher build number as newer.
+//   MOD_BASE_VERSION_BUILD (v9.0.0.1+1.1 -> v9.0.0.2+1.1). The updater sees a higher build number as newer.
 // - To release a Dash Button rules update, change MOD_DASH_VERSION_MINOR (1.1 -> 1.2) and add the new version's
 //   rules to Network/DashMacroRules.h. The version sent online is the one picked in the F2 window dropdown, so a
 //   build keeps playing the Dash Button versions it still knows.
-#define MOD_BASE_VERSION_MAJOR 8
-#define MOD_BASE_VERSION_MINOR 9
-#define MOD_BASE_VERSION_PATCH 4
+#define MOD_BASE_VERSION_MAJOR 9
+#define MOD_BASE_VERSION_MINOR 0
+#define MOD_BASE_VERSION_PATCH 0
 #define MOD_BASE_VERSION_BUILD 1
 #define MOD_DASH_VERSION_MAJOR 1
 #define MOD_DASH_VERSION_MINOR 1

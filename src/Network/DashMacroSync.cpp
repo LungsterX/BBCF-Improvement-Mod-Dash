@@ -167,6 +167,9 @@ namespace
 			const uint64_t steamID = player.steamID.ConvertToUint64();
 			if (g_interfaces.pRoomManager->IsLocalSteamID(steamID))
 				continue;
+			// Only builds that listed "DSHB" can read the message.
+			if (!player.versionKnown || (player.features & ModFeature_DashButton) == 0)
+				continue;
 
 			Payload payload = {};
 			payload.protocol = MyVersion();
@@ -185,7 +188,7 @@ namespace
 			payload.p1Dashes = s_dashes[0];
 			payload.p2Dashes = s_dashes[1];
 
-			Packet packet = Packet(&payload, sizeof(payload), PacketType_DashMacroSettings, 0);
+			Packet packet = Packet::Tagged(TaggedTag_DashSettings, &payload, sizeof(payload), 0);
 			g_interfaces.pRoomManager->SendReliablePacket(player.steamID, &packet);
 		}
 	}
@@ -376,12 +379,9 @@ namespace DashMacroSync
 
 	void RecvPacket(Packet* packet)
 	{
-		// The protocol number is the first byte in every version, so it can be read even when
-		// the rest of the packet has a different size or meaning. It is the Dash Button version
-		// the sender picked (10 = 1.0, 11 = 1.1).
-		if (packet->dataSize < 1)
-			return;
-		const uint8_t version = static_cast<uint8_t>(packet->data[0]);
+		Payload payload;
+		memcpy(&payload, packet->data + sizeof(TaggedHead), sizeof(payload));
+		const uint8_t version = payload.protocol;
 
 		// A player plays only against someone who picked the same version as themselves. A spectator
 		// follows the players, so it accepts every version it has rules for.
@@ -392,11 +392,6 @@ namespace DashMacroSync
 			s_otherVersion[packet->steamID] = OtherVersion{ GetTickCount(), version };
 			return;
 		}
-		if (packet->dataSize != sizeof(Payload))
-			return;
-
-		Payload payload;
-		memcpy(&payload, packet->data, sizeof(payload));
 		// Only the Dash Button version (the protocol number above) has to match. The base mod version
 		// in the payload is not compared.
 		s_otherVersion.erase(packet->steamID);
