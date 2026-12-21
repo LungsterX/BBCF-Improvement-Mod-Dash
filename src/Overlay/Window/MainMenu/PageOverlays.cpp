@@ -336,68 +336,61 @@ namespace MainMenu
 				Settings::settingsIni.frameHistoryCountEmptyFrames = frameHistWin->countEmptyFrames;
 				Settings::changeSetting("FrameHistoryCountEmptyFrames", frameHistWin->countEmptyFrames ? "1" : "0");
 			}
-			ImGui::HorizontalSpacing();
 			bool showFrameData = Settings::settingsIni.frameHistoryShowFrameData;
-			if (ImGui::CheckboxWrapped(L("Show Startup / Current / Total / Advantage and Extra Information").c_str(), &showFrameData))
+			if (LabUi::OptionCheck("##fh_showFrameData", &showFrameData, L("Show Startup / Current / Total / Advantage and Extra Information").c_str(),
+					nullptr, L("Draws a line of numbers above the P1 bar and below the P2 bar. Startup counts up from the first frame of an attack and stops at the first active frame. Current is the frame of the animation the player is in now (-- when it is over). Total is the whole string of attacks with no idle frame in between (5B into 5C, specials); it is never lower than Current and stays until a new string starts. Advantage is the frame advantage of the last exchange, seen from that player. A second number in parentheses is the advantage on stagger hit (stagger recovery counted as free to act); it only appears when it differs. Then comes the name of the animation the player is in. Another row next to the bars shows flash, hitstop, blockstun / hitstun, gap, damage dealt and chip taken, in that order. Each number stays for 5 seconds after it last changed.").c_str()))
 			{
 				Settings::settingsIni.frameHistoryShowFrameData = showFrameData;
 				Settings::changeSetting("FrameHistoryShowFrameData", showFrameData ? "1" : "0");
 			}
-			ImGui::ShowHelpMarkerSameLine(L("Draws a line of numbers above the P1 bar and below the P2 bar. Startup counts up from the first frame of an attack and stops at the first active frame. Current is the frame of the animation the player is in now (-- when it is over). Total is the whole string of attacks with no idle frame in between (5B into 5C, specials); it is never lower than Current and stays until a new string starts. Advantage is the frame advantage of the last exchange, seen from that player, followed by the name of the animation the player is in. Another row next to the bars shows flash, hitstop, blockstun / hitstun, gap, damage dealt and chip taken, in that order. Each number stays for 5 seconds after it last changed.").c_str());
 
-			ImGui::HorizontalSpacing();
 			bool clearSel = Settings::settingsIni.frameHistoryClearSelectionOnAdvance;
-			if (ImGui::CheckboxWrapped(L("Clear Frame Selection When The Bar Advances").c_str(), &clearSel))
+			if (LabUi::OptionCheck("##fh_clearSel", &clearSel, L("Clear Frame Selection When The Bar Advances").c_str(),
+					nullptr, L("Click and drag over the squares to select a range of frames; the box shows how many are selected. Right-click the bar to clear it. When more frames are stored than fit in the window, hold Shift and turn the mouse wheel over the bar to look back at them. With this on, the selection is dropped, and the view snaps back to the newest frame, when a new frame is added (the bar only advances while something is happening, unless Count Empty Frames is on).").c_str()))
 			{
 				Settings::settingsIni.frameHistoryClearSelectionOnAdvance = clearSel;
 				Settings::changeSetting("FrameHistoryClearSelectionOnAdvance", clearSel ? "1" : "0");
 			}
-			ImGui::ShowHelpMarkerSameLine(L("Click and drag over the squares to select a range of frames; the box shows how many are selected. Right-click the bar to clear it. When more frames are stored than fit in the window, hold Shift and turn the mouse wheel over the bar to look back at them. With this on, the selection is dropped, and the view snaps back to the newest frame, when a new frame is added (the bar only advances while something is happening, unless Count Empty Frames is on).").c_str());
 
-			ImGui::HorizontalSpacing();
 			bool animTicks = Settings::settingsIni.frameHistoryShowAnimStartTicks;
-			if (ImGui::CheckboxWrapped(L("Mark Where A New Animation Starts").c_str(), &animTicks))
+			if (LabUi::OptionCheck("##fh_animTicks", &animTicks, L("Mark Where A New Animation Starts").c_str(),
+					nullptr, L("A short white line on the player's bar before the first square of each new animation (a new move, the start of hitstun, and so on).").c_str()))
 			{
 				Settings::settingsIni.frameHistoryShowAnimStartTicks = animTicks;
 				Settings::changeSetting("FrameHistoryShowAnimStartTicks", animTicks ? "1" : "0");
 			}
-			ImGui::ShowHelpMarkerSameLine(L("A short white line on the player's bar before the first square of each new animation (a new move, the start of hitstun, and so on).").c_str());
 
-			ImGui::HorizontalSpacing();
 			bool showMarkers = Settings::settingsIni.frameHistoryShowTriggerMarkers;
-			if (ImGui::CheckboxWrapped(L("Show Trigger Markers").c_str(), &showMarkers))
+			if (LabUi::OptionCheck("##fh_showMarkers", &showMarkers, L("Show Trigger Markers").c_str(),
+					nullptr, L("Small triangles on the dummy's side of the bar: when a dummy-action window began, the first actionable frame, and when a trigger fired. Hover one to see which.").c_str()))
 			{
 				Settings::settingsIni.frameHistoryShowTriggerMarkers = showMarkers;
 				Settings::changeSetting("FrameHistoryShowTriggerMarkers", showMarkers ? "1" : "0");
 			}
-			ImGui::ShowHelpMarkerSameLine(L("Small triangles on the dummy's side of the bar: when a dummy-action window began, the first actionable frame, and when a trigger fired. Hover one to see which.").c_str());
 
-			ImGui::HorizontalSpacing();
 			bool hatches = Settings::settingsIni.frameHistoryColorblindHatches;
-			if (ImGui::CheckboxWrapped(L("Hatch Patterns On The Squares").c_str(), &hatches))
+			if (LabUi::OptionCheck("##fh_hatches", &hatches, L("Hatch Patterns On The Squares").c_str(),
+					nullptr, L("Adds a pattern on top of each color so the states can be told apart without relying on color: vertical lines blockstun, a cross hitstun, diagonal lines active, horizontal lines recovery, dots special. Startup stays plain.").c_str()))
 			{
 				Settings::settingsIni.frameHistoryColorblindHatches = hatches;
 				Settings::changeSetting("FrameHistoryColorblindHatches", hatches ? "1" : "0");
 			}
-			ImGui::ShowHelpMarkerSameLine(L("Adds a pattern on top of each color so the states can be told apart without relying on color: vertical lines blockstun, a cross hitstun, diagonal lines active, horizontal lines recovery, dots special. Startup stays plain.").c_str());
 
-			ImGui::HorizontalSpacing();
 			bool showFlash = Settings::settingsIni.frameHistoryShowSuperflash;
-			if (ImGui::CheckboxWrapped(L("Show Super Flash Frames").c_str(), &showFlash))
+			if (LabUi::OptionCheck("##fh_showFlash", &showFlash, L("Show Super Flash Frames").c_str(),
+					nullptr, L("Draws the super flash as light grey squares. They are not counted in Startup, Current or Total.").c_str()))
 			{
 				Settings::settingsIni.frameHistoryShowSuperflash = showFlash;
 				Settings::changeSetting("FrameHistoryShowSuperflash", showFlash ? "1" : "0");
 			}
-			ImGui::ShowHelpMarkerSameLine(L("Draws the super flash as light grey squares. They are not counted in Startup, Current or Total.").c_str());
 
-			ImGui::HorizontalSpacing();
 			bool showNumbers = Settings::settingsIni.frameHistoryShowNumbers;
-			if (ImGui::CheckboxWrapped(L("Show Numbers").c_str(), &showNumbers))
+			if (LabUi::OptionCheck("##fh_showNumbers", &showNumbers, L("Show Numbers").c_str(),
+					nullptr, L("Prints how long each run of one state is on its newest square. The text size follows Box width and Box height.").c_str()))
 			{
 				Settings::settingsIni.frameHistoryShowNumbers = showNumbers;
 				Settings::changeSetting("FrameHistoryShowNumbers", showNumbers ? "1" : "0");
 			}
-			ImGui::ShowHelpMarkerSameLine(L("Prints how long each run of one state is on its newest square. The text size follows Box width and Box height.").c_str());
 
 			Anchor(Overlays_FrameAdvantage);
 

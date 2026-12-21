@@ -12,6 +12,14 @@ struct PlayersInteractionState
 	int frameAdvantageToDisplay = 0;
 	bool started = false;
 
+	// The same exchange with stagger recovery counted as idle. staggerAdvantageToDisplay is
+	// only refreshed when frameAdvantageToDisplay is, so the pair on screen always belongs
+	// to the same exchange.
+	int staggerTimer = 0;
+	int staggerResult = 0;
+	int staggerAdvantageToDisplay = 0;
+	bool staggerStarted = false;
+
 	// Gap
 	bool inBlockstring = false;
 	int p1Gap = -1;

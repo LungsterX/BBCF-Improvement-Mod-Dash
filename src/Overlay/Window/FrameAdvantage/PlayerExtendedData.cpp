@@ -1,9 +1,6 @@
-#include "Core/Settings.h"
 #include "PlayerExtendedData.h"
 
 #include <Game/characters.h>
-
-IdleActionToggles idleActionToggles;
 
 namespace
 {
@@ -85,7 +82,7 @@ bool PlayerExtendedData::isMovingVertically() const
 }
 
 // --------------------------------------------------------------------------------
-bool PlayerExtendedData::isIdle() const
+bool PlayerExtendedData::isIdle(bool staggerRecoveryIsIdle) const
 {
     if (isAirborne() || 0 < previousPositionY)
     {
@@ -125,12 +122,9 @@ bool PlayerExtendedData::isIdle() const
         return true;
     }
 
-    if (Settings::settingsIni.frameHistoryShowFrameData)
+    if (staggerRecoveryIsIdle && ukemiStaggerIdle == charData->currentAction)
     {
-        if (ukemiStaggerIdle == charData->currentAction)
-        {
-            return true;
-        }
+        return true;
     }
 
     return false;

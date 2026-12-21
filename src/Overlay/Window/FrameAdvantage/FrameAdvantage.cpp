@@ -8,32 +8,47 @@ PlayersInteractionState playersInteraction;
 PlayerExtendedData player1;
 PlayerExtendedData player2;
 
-void getFrameAdvantage(const PlayerExtendedData& player1, const PlayerExtendedData& player2)
+// One frame of one advantage count. Returns true on the frame an exchange ends.
+static bool stepAdvantage(bool isIdle1, bool isIdle2, bool& started, int& timer, int& result)
 {
-    bool isIdle1 = player1.isIdle();
-    bool isIdle2 = player2.isIdle();
-    bool isStunned = player2.isBlocking() || player2.isInHitstun();
-
     if (!isIdle1 && !isIdle2)
     {
-        playersInteraction.started = true;
-        playersInteraction.timer = 0;
+        started = true;
+        timer = 0;
     }
-    if (playersInteraction.started)
+    if (!started)
+        return false;
+
+    bool ended = false;
+    if (isIdle1 && isIdle2)
     {
-        if (isIdle1 && isIdle2)
-        {
-            playersInteraction.started = false;
-            playersInteraction.frameAdvantageToDisplay = playersInteraction.timer;
-        }
-        if (!isIdle1)
-        {
-            playersInteraction.timer -= 1;
-        }
-        if (!isIdle2)
-        {
-            playersInteraction.timer += 1;
-        }
+        started = false;
+        result = timer;
+        ended = true;
+    }
+    if (!isIdle1)
+    {
+        timer -= 1;
+    }
+    if (!isIdle2)
+    {
+        timer += 1;
+    }
+    return ended;
+}
+
+void getFrameAdvantage(const PlayerExtendedData& player1, const PlayerExtendedData& player2)
+{
+    PlayersInteractionState& state = playersInteraction;
+
+    // Stagger recovery counted as idle. It can never end later than the normal count below.
+    stepAdvantage(player1.isIdle(true), player2.isIdle(true),
+        state.staggerStarted, state.staggerTimer, state.staggerResult);
+
+    if (stepAdvantage(player1.isIdle(false), player2.isIdle(false),
+        state.started, state.timer, state.frameAdvantageToDisplay))
+    {
+        state.staggerAdvantageToDisplay = state.staggerResult;
     }
 }
 

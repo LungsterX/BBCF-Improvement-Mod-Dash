@@ -4,11 +4,6 @@
 
 #include <string>
 
-struct IdleActionToggles
-{
-	bool ukemiStaggerHit = false;
-};
-
 class PlayerExtendedData
 {
 public:
@@ -29,8 +24,9 @@ public:
 
 	/**
 	 * @return true if the character is considered to be in an idle action.
+	 * staggerRecoveryIsIdle: count CmnActUkemiStagger as idle ("advantage on stagger hit").
 	*/
-	bool isIdle() const;
+	bool isIdle(bool staggerRecoveryIsIdle) const;
 	
 	/**
 	 * @return true if the character is blocking.
@@ -59,5 +55,3 @@ private:
 	std::string previousAction;
 	int32_t previousPositionY;
 };
-
-extern IdleActionToggles idleActionToggles;

@@ -129,7 +129,7 @@ static void UpdateMove(const StatePairQueue& queue, int player) {
 	s_stringRunning[player] = false;
 }
 
-static void DrawFrameDataLine(ImDrawList* dl, ImVec2 pos, int player, int advantage) {
+static void DrawFrameDataLine(ImDrawList* dl, ImVec2 pos, int player, int advantage, int staggerAdvantage) {
 	// The running string is shown while it runs; once it is over, the last string that had an
 	// active frame stays.
 	const LastMove& lm = s_stringRunning[player] ? s_liveMove[player] : s_lastMove[player];
@@ -144,14 +144,29 @@ static void DrawFrameDataLine(ImDrawList* dl, ImVec2 pos, int player, int advant
 	snprintf(left, sizeof(left), "Startup %s / Current %s / Total %s / Advantage ", startupText, currentText, totalText);
 	char adv[16];
 	snprintf(adv, sizeof(adv), "%+dF", advantage);
-	const ImU32 advColor = advantage > 0 ? IM_COL32(110, 230, 120, 255)
-	                     : advantage < 0 ? IM_COL32(255, 110, 100, 255)
-	                     :                 IM_COL32(255, 255, 255, 255);
-	dl->AddText(ImVec2(pos.x + 1.f, pos.y + 1.f), IM_COL32(0, 0, 0, 255), left);
-	dl->AddText(pos, IM_COL32(255, 255, 255, 255), left);
-	const float used = ImGui::CalcTextSize(left).x;
-	dl->AddText(ImVec2(pos.x + used + 1.f, pos.y + 1.f), IM_COL32(0, 0, 0, 255), adv);
-	dl->AddText(ImVec2(pos.x + used, pos.y), advColor, adv);
+	auto signColor = [](int value, int alpha) {
+		return value > 0 ? IM_COL32(110, 230, 120, alpha)
+		     : value < 0 ? IM_COL32(255, 110, 100, alpha)
+		     :             IM_COL32(255, 255, 255, alpha);
+	};
+	float used = 0.f;
+	auto put = [&](const char* text, ImU32 color) {
+		dl->AddText(ImVec2(pos.x + used + 1.f, pos.y + 1.f), IM_COL32(0, 0, 0, 255), text);
+		dl->AddText(ImVec2(pos.x + used, pos.y), color, text);
+		used += ImGui::CalcTextSize(text).x;
+	};
+	put(left, IM_COL32(255, 255, 255, 255));
+	put(adv, signColor(advantage, 255));
+	// In parentheses: the advantage counting stagger recovery as idle, only when it differs.
+	// The brackets are grey; the number keeps its plus / minus color, a bit dimmer.
+	if (staggerAdvantage != advantage) {
+		const ImU32 grey = IM_COL32(160, 160, 170, 255);
+		char other[16];
+		snprintf(other, sizeof(other), "%+dF", staggerAdvantage);
+		put(" (", grey);
+		put(other, signColor(staggerAdvantage, 200));
+		put(")", grey);
+	}
 
 	// The name of the animation the player is in, about ten digits to the right of the number
 	// so the two are easy to tell apart.
@@ -163,8 +178,8 @@ static void DrawFrameDataLine(ImDrawList* dl, ImVec2 pos, int player, int advant
 	if (data && data->currentAction[0]) {
 		// Fixed column: just past the widest the numbers normally get, so it does not move
 		// when they change width.
-		const float column = ImGui::CalcTextSize("Startup 999F / Current 999F / Total 999F / Advantage +999F00").x;
-		const float x = pos.x + (std::max)(column, used + ImGui::CalcTextSize(adv).x + ImGui::CalcTextSize("0").x);
+		const float column = ImGui::CalcTextSize("Startup 999F / Current 999F / Total 999F / Advantage +999F (+999F)00").x;
+		const float x = pos.x + (std::max)(column, used + ImGui::CalcTextSize("0").x);
 		dl->AddText(ImVec2(x + 1.f, pos.y + 1.f), IM_COL32(0, 0, 0, 255), data->currentAction);
 		dl->AddText(ImVec2(x, pos.y), IM_COL32(210, 210, 210, 255), data->currentAction);
 	}
@@ -505,9 +520,10 @@ void FrameHistoryWindow::Draw()
 		}
 		// frameAdvantageToDisplay is P1's advantage; P2's is its negative.
 		const int adv1 = playersInteraction.frameAdvantageToDisplay;
+		const int stagger1 = playersInteraction.staggerAdvantageToDisplay;
 		DrawStatsLine(dl, ImVec2(bars_x, content_start.y + 1.f), 0, stats);
-		DrawFrameDataLine(dl, ImVec2(bars_x, content_start.y + text_line + 1.f), 0, adv1);
-		DrawFrameDataLine(dl, ImVec2(bars_x, content_start.y + avail_h - 2.f * text_line + 1.f), 1, -adv1);
+		DrawFrameDataLine(dl, ImVec2(bars_x, content_start.y + text_line + 1.f), 0, adv1, stagger1);
+		DrawFrameDataLine(dl, ImVec2(bars_x, content_start.y + avail_h - 2.f * text_line + 1.f), 1, -adv1, -stagger1);
 		DrawStatsLine(dl, ImVec2(bars_x, content_start.y + avail_h - text_line + 1.f), 1, stats);
 	}
 
