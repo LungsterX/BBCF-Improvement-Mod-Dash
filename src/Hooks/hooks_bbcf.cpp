@@ -10001,6 +10001,18 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	const bool running = strncmp(action, "CmnActFDash", 32) == 0;
 	const bool holdingUp = direction >= 7;
 
+	// Dash Button 1.2, Jin only: a straight down (2) during the run stops the forward that keeps it
+	// going, so 22C gets a real neutral. It stays off until Dash is released: the game's own hold
+	// counter is moved to a value normal holding does not reach, so it rolls back with the match.
+	constexpr int kRunEndedFrames = 100000;
+	const bool isJin = *reinterpret_cast<int*>(character + kCharIndex) == CharIndex_Jin;
+	if (isJin && running && held >= 2 && direction == 2
+		&& DashMacroRules::RunKeepsRealDirection(DashMacroSync::GetActiveVersion()))
+	{
+		held = kRunEndedFrames;
+		*reinterpret_cast<int*>(character + carrierHeldOffset) = held;
+	}
+
 	// Bang's Overdrive dash (SpecialDash_* / AirSpecialDash_*) is not started by 66 / 44. The
 	// trace showed it starts on the frame after a FRESH direction press, from any state, and that
 	// the press frame carries one-frame flags: forward 7B (in the forward-set table) with 61 in the
@@ -10157,7 +10169,7 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 		DashMacroShowDirection(ownTable, kShowNeutral);
 		DashMacroShowDirection(otherTable, kShowNeutral);
 	}
-	else if (held >= 2 && running && !isNine && !isCarl && !holdingBack && !holdingUp && !attackPressed)
+	else if (held >= 2 && held < kRunEndedFrames && running && !isNine && !isCarl && !holdingBack && !holdingUp && !attackPressed)
 	{
 		// Up is left alone so you can still jump out of the run, and attack presses see
 		// the real direction, so Dash held + B is 5B rather than 6B.
