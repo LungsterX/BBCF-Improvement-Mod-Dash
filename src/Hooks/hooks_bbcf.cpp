@@ -10172,6 +10172,48 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 			DashMacroShowDirection(otherTable, kShowBack);
 		}
 	}
+
+	{
+		// Diagnostic for 22C out of a Dash Button run: on every attack press, what the game is left
+		// with after the macro, and the first state it changes to afterwards. A press that works and
+		// one that does not can then be compared in DEBUG.txt. Changes nothing.
+		static int s_pressLogs = 0;
+		static int s_waitFrames[2] = { 0, 0 };
+		static char s_pressAction[2][32] = {};
+
+		bool attackEdge = false;
+		for (int button = 0; button < 4; ++button)
+			if (*reinterpret_cast<int*>(character + kAttackHeldFrames + button * 4) == 1)
+				attackEdge = true;
+
+		if (s_waitFrames[playerIndex] > 0)
+		{
+			--s_waitFrames[playerIndex];
+			if (strncmp(action, s_pressAction[playerIndex], 32) != 0)
+			{
+				LOG(2, "[DashInput] P%d then: %.24s -> %.32s\n", playerIndex + 1, s_pressAction[playerIndex], action);
+				s_waitFrames[playerIndex] = 0;
+			}
+		}
+
+		if (attackEdge && s_pressLogs < 80)
+		{
+			++s_pressLogs;
+			char list[1024] = {};
+			int used = 0;
+			for (int i = 0; i < kTableStride && used < (int)sizeof(list) - 8; ++i)
+				if (ownTable[i] != 0)
+					used += _snprintf_s(list + used, sizeof(list) - used, _TRUNCATE, " %02X", i);
+			LOG(2, "[DashInput] P%d press: action %.24s, direction %d, dash held %d, A-D %d %d %d %d, allowed %08X, flags:%s\n",
+				playerIndex + 1, action, direction, held,
+				*reinterpret_cast<int*>(character + kAttackHeldFrames),
+				*reinterpret_cast<int*>(character + kAttackHeldFrames + 4),
+				*reinterpret_cast<int*>(character + kAttackHeldFrames + 8),
+				*reinterpret_cast<int*>(character + kAttackHeldFrames + 12), allowedMoves, list);
+			strncpy_s(s_pressAction[playerIndex], action, _TRUNCATE);
+			s_waitFrames[playerIndex] = 30;
+		}
+	}
 }
 
 DWORD DashMacroJmpBackAddr = 0;
