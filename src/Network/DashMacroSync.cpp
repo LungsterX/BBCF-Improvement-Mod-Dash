@@ -42,7 +42,6 @@ namespace
 	bool s_sendNow = false;
 	bool s_sentDash = false;
 	bool s_sentAllow = false;
-	uint8_t s_sentVersion = 0;
 
 	// The decision for the current match. Never changes once made.
 	bool s_latched = false;
@@ -118,13 +117,13 @@ namespace
 		return g_interfaces.pRoomManager->IsThisPlayerSpectator();
 	}
 
-	// The Dash Button version picked in the dropdown (10 or 11).
+	// The Dash Button version this build plays. Players can't choose it; only a replay can use an older one.
 	uint8_t MyVersion()
 	{
-		return DashMacroRules::SanitizeVersion(Settings::settingsIni.dashMacroVersion);
+		return DashMacroRules::kLatestVersion;
 	}
 
-	// Spectators take any version they know from the players; players only the one they picked themselves.
+	// Spectators take any version they know from the players; players only this build's own.
 	bool IsSpectatorSafe()
 	{
 		RoomManager* room = g_interfaces.pRoomManager;
@@ -157,7 +156,6 @@ namespace
 	{
 		const uint64_t steamID = FindOpponentSteamID();
 		const Peer* peer = steamID ? FindPeer(steamID) : nullptr;
-		// A packet stored before we changed our own pick doesn't count any more.
 		return peer && peer->payload.protocol == MyVersion() ? peer : nullptr;
 	}
 
@@ -286,7 +284,7 @@ namespace DashMacroSync
 		{
 			s_replayDash = false;
 			s_replayKey = 0;
-			// Replays don't store the Dash Button version either: start from our own pick.
+			// Replays don't store the Dash Button version either: start from the newest.
 			s_replayVersion = MyVersion();
 		}
 		s_inReplay = inReplay;
@@ -319,7 +317,7 @@ namespace DashMacroSync
 							dbVersion = it->second;
 					}
 					// A replay from our database is a Dash match, played with the Dash Button version the
-					// database stored for it. Without one (an old database) the version stays our own pick.
+					// database stored for it. Without one (an old database) the version stays as it was.
 					s_replayDash = known;
 					if (known)
 					{
@@ -345,30 +343,15 @@ namespace DashMacroSync
 		if (IsSpectator())
 			return;
 
-		// The version can be changed in the lobby: what we heard from players under the old pick now
-		// belongs to another version, so it must not count as the opponent's settings.
-		const uint8_t version = MyVersion();
-		for (auto it = s_peers.begin(); it != s_peers.end();)
-		{
-			if (it->second.payload.protocol != version)
-			{
-				s_otherVersion[it->first] = OtherVersion{ it->second.heardAt, it->second.payload.protocol };
-				it = s_peers.erase(it);
-			}
-			else
-				++it;
-		}
-
 		const bool dash = Settings::settingsIni.dashMacroOnTaunt;
 		const bool allow = Settings::settingsIni.dashMacroOnTaunt;
-		if (!s_sendNow && dash == s_sentDash && allow == s_sentAllow && version == s_sentVersion
+		if (!s_sendNow && dash == s_sentDash && allow == s_sentAllow
 			&& GetTickCount() - s_sentAt < kResendMs)
 			return;
 
 		s_sendNow = false;
 		s_sentDash = dash;
 		s_sentAllow = allow;
-		s_sentVersion = version;
 		s_sentAt = GetTickCount();
 		SendSettings();
 	}
@@ -384,7 +367,7 @@ namespace DashMacroSync
 		memcpy(&payload, packet->data + sizeof(TaggedHead), sizeof(payload));
 		const uint8_t version = payload.protocol;
 
-		// A player plays only against someone who picked the same version as themselves. A spectator
+		// A player plays only against someone with the same version as themselves. A spectator
 		// follows the players, so it accepts every version it has rules for.
 		const bool known = DashMacroRules::IsKnownVersion(version);
 		if (!known || (version != MyVersion() && !IsSpectatorSafe()))

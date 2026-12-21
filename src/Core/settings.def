@@ -17,9 +17,6 @@ SETTING(std::string, stepFramesKeybind, "stepFramesKeybind", "V");
 SETTING(bool, dashMacroOnTaunt, "DashMacroOnTaunt", "0");
 // Online only: lets the opponent's Dash Macro work against you. See Network/DashMacroSync.h.
 SETTING(bool, dashMacroAllowOpponent, "DashMacroAllowOpponent", "1");
-// F2 window dropdown: which Dash Button rules to play with, 10 = 1.0, 11 = 1.1 (anything else counts as the
-// newest). Both players must pick the same one online; locked from the versus screen until the match ends.
-SETTING(int, dashMacroVersion, "DashMacroVersion", "12");
 // Replay Extras' "Rewind" button, as a key. Works while a replay is running whether or not
 // the Replay Extras window is on screen.
 SETTING(std::string, replayRewindKeybind, "ReplayRewindKeybind", "R");

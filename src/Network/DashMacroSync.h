@@ -2,7 +2,7 @@
 #include "DashMacroRules.h"
 #include "Packet.h"
 
-// Exchanges the Dash Macro settings and the picked Dash Button version between the players of an online match and fixes
+// Exchanges the Dash Macro settings and the Dash Button version between the players of an online match and fixes
 // who may dash for the length of each match. Offline, the local checkbox alone decides.
 namespace DashMacroSync
 {

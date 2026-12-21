@@ -7,10 +7,9 @@
 namespace DashMacroRules
 {
 	// The Dash Button versions this build knows how to play. The protocol number sent to the
-	// opponent is the version chosen in the dropdown, not the build's own version, so a 1.1 build
-	// set to 1.0 sends exactly what a 1.0 build sends and the two can play each other. Two
-	// different numbers must not play with the macro on, because the two games would simulate
-	// different things. Only this number is checked: the base mod version is not compared.
+	// opponent is the Dash Button version, not the build's own version. Two different numbers must not
+	// play with the macro on, because the two games would simulate different things. The older
+	// numbers are kept for watching replays. Only this number is checked, not the base mod version.
 	// kLatestVersion is built from Core/info.h (1.1 -> 11): when a new Dash Button version is
 	// added, bump MOD_DASH_VERSION_MINOR and teach IsKnownVersion about it.
 	constexpr uint8_t kVersion10 = 10;
@@ -54,7 +53,7 @@ namespace DashMacroRules
 
 	struct Payload
 	{
-		uint8_t protocol;   // the Dash Button version the sender picked: 10 for 1.0, 11 for 1.1
+		uint8_t protocol;   // the sender's Dash Button version: 12 for 1.2
 		uint8_t myDash;     // sender's "Dash Button on Taunt"
 		uint8_t myAllow;    // sender's "Allow Opponent to use the Dash Button"
 		uint8_t hasYours;   // sender has received the receiver's two settings...

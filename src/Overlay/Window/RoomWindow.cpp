@@ -715,7 +715,7 @@ namespace
 		return std::to_string(version / 10) + "." + std::to_string(version % 10);
 	}
 
-	// The Dash Button versions, as a dropdown. Returns true when the pick changed, with the new
+	// The Dash Button versions, as a dropdown for Replay Theater. Returns true when the pick changed, with the new
 	// version (10, 11 or 12) in `version`.
 	bool DrawDashVersionCombo(const char* id, int& version)
 	{
@@ -730,7 +730,7 @@ namespace
 		return true;
 	}
 
-	// What each version does, shared by the tooltips of both dropdowns.
+	// What each version does, for the tooltip of the dropdown.
 	const char* DashVersionDifferences()
 	{
 		return "1.0 - Original rules. On the ground, Dash + Down-Back never gives a backdash, but Dash + Down "
@@ -762,7 +762,7 @@ static void DrawReplayDashMacroSettings()
 		DashMacroSync::SetReplayVersion(version);
 	ImGui::SameLine();
 	ImGui::TextUnformatted(L("Dash Button version").c_str());
-	ImGui::ShowHelpMarkerSameLine((L("Dash Button version\nReplays don't store which version the Dash Button had, so pick the one the replay was played with (it starts as your own pick). It only changes how this replay plays, not your own setting. Set it before the replay starts.")
+	ImGui::ShowHelpMarkerSameLine((L("Dash Button version\nReplays don't store which version the Dash Button had, so pick the one the replay was played with (it starts as the newest). It only changes how this replay plays. Set it before the replay starts.")
 		+ "\n\n" + DashVersionDifferences()).c_str());
 }
 
@@ -788,21 +788,6 @@ void RoomWindow::DrawDashMacro()
 	if (hasOpponent)
 		DrawOpponentSetting(opponentDash);
 
-	// Which rules the Dash Button plays by. Locked at the same time as the checkbox.
-	int version = DashMacroSync::GetMyVersion();
-	ImGui::HorizontalSpacing();
-	ImGui::BeginDisabled(DashMacroSync::SettingsLocked());
-	if (DrawDashVersionCombo("##dash_version", version))
-	{
-		Settings::settingsIni.dashMacroVersion = version;
-		Settings::changeSetting("DashMacroVersion", std::to_string(version));
-	}
-	ImGui::EndDisabled();
-	ImGui::SameLine();
-	ImGui::TextUnformatted(L("Dash Button version").c_str());
-	ImGui::ShowHelpMarkerSameLine((L("Dash Button version\nBoth players must pick the same version for the Dash Button to work online. It doesn't matter which version of the mod you have installed: a player on a 1.1 build who picks 1.0 can play against a player on a 1.0 build. This can't be changed once a match is being set up. Spectators watch with the version the players picked, and their own pick stays as it is.")
-		+ "\n\n" + DashVersionDifferences()).c_str());
-
 	// Which mod build this is, and which Dash Button rules are in play (online, the match's rules once it started).
 	ImGui::HorizontalSpacing();
 	ImGui::TextDisabled("Improvement Mod %s | playing Dash Button %s rules", MOD_VERSION,
@@ -827,10 +812,7 @@ void RoomWindow::DrawDashMacro()
 		if (DashMacroSync::OpponentHasDifferentVersion())
 		{
 			why = "Opponent uses Dash Button " + DashVersionText(theirVersion);
-			if (DashMacroRules::IsKnownVersion(theirVersion))
-				why += " (you: " + DashVersionText(version) + "). Pick the same version in the dropdown.";
-			else
-				why += ", which this mod doesn't have.";
+			why += " (you: " + DashVersionText(DashMacroSync::GetMyVersion()) + "). Both players need the same build.";
 		}
 		else if (theirVersion != 0)
 			why = "Waiting for the opponent's settings...";
