@@ -407,6 +407,11 @@ void RoomWindow::DrawDashMacro()
 	ImGui::ShowHelpMarkerSameLine((L("Dash Button version\nBoth players must pick the same version for the Dash Button to work online. It doesn't matter which version of the mod you have installed: a " MOD_BASE_VERSION "+1.1 player who picks 1.0 can play against a " MOD_BASE_VERSION "+1.0 player. This can't be changed once a match is being set up. Spectators watch with the version the players picked, and their own pick stays as it is.")
 		+ "\n\n" + DashVersionDifferences()).c_str());
 
+	// Which mod build this is, and which Dash Button rules are in play (online, the match's rules once it started).
+	ImGui::HorizontalSpacing();
+	ImGui::TextDisabled("Improvement Mod %s | playing Dash Button %s rules", MOD_VERSION,
+		DashVersionText(DashMacroSync::GetActiveVersion()).c_str());
+
 	if (!showOpponent)
 		return;
 
