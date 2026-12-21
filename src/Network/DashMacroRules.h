@@ -47,6 +47,13 @@ namespace DashMacroRules
 		return version >= kVersion12;
 	}
 
+	// 1.2: keeping a run going adds forward on top of the real direction instead of replacing it, so
+	// motion inputs that need neutral or down (252 = 22) can be done while running.
+	inline bool RunKeepsRealDirection(int version)
+	{
+		return version >= kVersion12;
+	}
+
 	constexpr uint8_t kBaseMajor = MOD_BASE_VERSION_MAJOR;
 	constexpr uint8_t kBaseMinor = MOD_BASE_VERSION_MINOR;
 	constexpr uint8_t kBasePatch = MOD_BASE_VERSION_PATCH;

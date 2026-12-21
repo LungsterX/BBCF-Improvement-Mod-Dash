@@ -9842,6 +9842,14 @@ static void DashMacroShowDirection(char* table, const uint8_t (&on)[N])
 		table[index] = 1;
 }
 
+// Raises the flags of a direction and leaves every other flag as the game built it.
+template <size_t N>
+static void DashMacroAddDirection(char* table, const uint8_t (&on)[N])
+{
+	for (uint8_t index : on)
+		table[index] = 1;
+}
+
 // Which button carries the Dash Button --------------------------------------------
 // Stylish players keep using Taunt. Technical players use SP, which does nothing for them,
 // so their Taunt stays a real taunt. The control type is read from the game itself, so there
@@ -9881,6 +9889,7 @@ static int DashMacroControlType(int playerIndex)  // 0 Technical, 1 Stylish, -1 
 //    the dash flags (with an attack button the real direction is kept);
 //  - forward dash running with Taunt held and back/up not held: forward, so it keeps going
 //    (not for Carl: his Doll follows the held direction, so he keeps the real, neutral one).
+//    From 1.2 forward is added on top of the real direction rather than replacing it.
 // Nine also gets her second dash flags from Taunt plus 6 / 4 / 8 / 2.
 static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 {
@@ -10152,8 +10161,16 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	{
 		// Up is left alone so you can still jump out of the run, and attack presses see
 		// the real direction, so Dash held + B is 5B rather than 6B.
-		DashMacroShowDirection(ownTable, kShowForward);
-		DashMacroShowDirection(otherTable, kShowBack);
+		if (DashMacroRules::RunKeepsRealDirection(rules))
+		{
+			DashMacroAddDirection(ownTable, kShowForward);
+			DashMacroAddDirection(otherTable, kShowBack);
+		}
+		else
+		{
+			DashMacroShowDirection(ownTable, kShowForward);
+			DashMacroShowDirection(otherTable, kShowBack);
+		}
 	}
 }
 
