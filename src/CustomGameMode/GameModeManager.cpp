@@ -12,6 +12,7 @@ GameModeManager::GameModeManager()
 void GameModeManager::InitGameMode()
 {
 	LOG(2, "InitGameMode\n");
+	m_lastMatchHadGameMode = m_activeGameMode != CustomGameMode_None;
 
 	ResetAllHooks();
 	m_gameModes[m_activeGameMode].init_func();

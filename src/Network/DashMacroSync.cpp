@@ -6,6 +6,7 @@
 #include "Core/logger.h"
 #include "Core/Settings.h"
 #include "Game/gamestates.h"
+#include "Game/ReplayAi/BotRuntime.h"
 
 #include "Core/utils.h"
 
@@ -412,7 +413,12 @@ namespace DashMacroSync
 
 		bool dashes;
 		if (!IsOnlineMode())
-			dashes = Settings::settingsIni.dashMacroOnTaunt;
+		{
+			// A Ghost Bot's inputs come from replays where Taunt and SP meant Taunt and SP,
+			// so the side it is driving never dashes.
+			dashes = Settings::settingsIni.dashMacroOnTaunt
+				&& BotRuntime::DrivenSide(0) != playerIndex && BotRuntime::DrivenSide(1) != playerIndex;
+		}
 		else if (!InOnlineMatchmaking())
 			dashes = false;
 		else

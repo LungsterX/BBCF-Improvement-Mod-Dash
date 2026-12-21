@@ -103,6 +103,11 @@ void StartAsyncUpdateCheck()
 
 
 void StartAsyncReplayUpload() {
+	// A replay does not record the game mode, so it would play back wrongly.
+	if (g_interfaces.pGameModeManager && g_interfaces.pGameModeManager->LastMatchHadGameMode()) {
+		LOG(2, "Replay upload skipped: the match used a game mode\n");
+		return;
+	}
 	// Only on a yes (1): -1 is "not chosen yet", which must never upload (it passed the old !value check).
 	if (Settings::settingsIni.uploadReplayData <= 0 || g_modVals.uploadReplayDataVeto) {
 		return;
