@@ -784,14 +784,11 @@ void RoomWindow::DrawDashMacro()
 	if (ImGui::CheckboxWrapped(L("Add Dash Button").c_str(), &Settings::settingsIni.dashMacroOnTaunt))
 		Settings::changeSetting("DashMacroOnTaunt", Settings::settingsIni.dashMacroOnTaunt ? "1" : "0");
 	ImGui::EndDisabled();
+	ImGui::SameLine();
+	ImGui::TextDisabled("v%s", DashVersionText(DashMacroSync::GetActiveVersion()).c_str());
 	ImGui::ShowHelpMarkerSameLine(L("If both players have this enabled:\n- Technical: SP = Dash Button\n- Stylish: Taunt = Dash Button\nOnline, the Dash Button only works when both players have it enabled.").c_str());
 	if (hasOpponent)
 		DrawOpponentSetting(opponentDash);
-
-	// Which mod build this is, and which Dash Button rules are in play (online, the match's rules once it started).
-	ImGui::HorizontalSpacing();
-	ImGui::TextDisabled("Improvement Mod %s | playing Dash Button %s rules", MOD_VERSION,
-		DashVersionText(DashMacroSync::GetActiveVersion()).c_str());
 
 	if (!showOpponent)
 		return;

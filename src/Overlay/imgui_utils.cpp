@@ -1,4 +1,5 @@
 #include "imgui_utils.h"
+#include "Widget/LabUi.h"
 #include <cstdarg>
 
 #include "imgui_internal.h"
@@ -251,7 +252,7 @@ bool ImGui::CheckboxWrapped(const char* label, bool* v)
     PushID(label);
 
     BeginGroup();
-    bool changed = Checkbox("##checkbox", v);
+    bool changed = LabUi::Check("##checkbox", v, nullptr);
 
     SameLine(0.0f, GetStyle().ItemInnerSpacing.x);
 

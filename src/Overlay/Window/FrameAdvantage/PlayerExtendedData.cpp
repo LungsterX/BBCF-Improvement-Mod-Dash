@@ -1,3 +1,4 @@
+#include "Core/Settings.h"
 #include "PlayerExtendedData.h"
 
 #include <Game/characters.h>
@@ -124,7 +125,7 @@ bool PlayerExtendedData::isIdle() const
         return true;
     }
 
-    if (idleActionToggles.ukemiStaggerHit)
+    if (Settings::settingsIni.frameHistoryShowFrameData)
     {
         if (ukemiStaggerIdle == charData->currentAction)
         {

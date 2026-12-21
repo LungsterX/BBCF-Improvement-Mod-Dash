@@ -268,7 +268,7 @@ namespace MainMenu
 			}
 
 			bool keepInputs = Settings::settingsIni.showHudWhenTrainingPaused;
-			if (ImGui::Checkbox(L("Keep input display while frozen in Training").c_str(), &keepInputs))
+			if (ImGui::CheckboxWrapped(L("Keep input display while frozen in Training").c_str(), &keepInputs))
 			{
 				Settings::settingsIni.showHudWhenTrainingPaused = keepInputs;
 				Settings::changeSetting("ShowHudWhenTrainingPaused", keepInputs ? "1" : "0");
@@ -399,19 +399,7 @@ namespace MainMenu
 			}
 			ImGui::ShowHelpMarkerSameLine(L("Prints how long each run of one state is on its newest square. The text size follows Box width and Box height.").c_str());
 
-			// What the Frame advantage window showed, now a column at the bar's right end.
 			Anchor(Overlays_FrameAdvantage);
-			bool showAdv = Settings::settingsIni.frameHistoryShowAdvantage;
-			if (LabUi::OptionCheck("##fh_adv", &showAdv, L("Advantage and gaps").c_str(),
-					L("Adv at the right end").c_str(),
-					L("Frame advantage after each exchange (Adv: + you act first) and the gap between blocked or hit moves (Gap), per player, at the right end of the bar. Rest the mouse on them for what each means.").c_str(), 130.0f * em))
-			{
-				Settings::settingsIni.frameHistoryShowAdvantage = showAdv;
-				Settings::changeSetting("FrameHistoryShowAdvantage", showAdv ? "1" : "0");
-			}
-			if (showAdv)
-				LabUi::OptionCheck("##stagger", &idleActionToggles.ukemiStaggerHit, L("Stagger hits too").c_str(), L("also shows Gap").c_str(),
-					Messages.Advantage_stagger_hit_tooltip(), 130.0f * em);
 
 #ifdef BBCF_DEV_TOOLS
 			// "overlays.ui fhsize": the box size popup, for screenshots of it (TestLink copies).

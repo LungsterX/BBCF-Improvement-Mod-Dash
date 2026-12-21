@@ -206,9 +206,9 @@ static void DrawStatsLine(ImDrawList* dl, ImVec2 pos, int player, const FrameDat
 		bool blocked = false;
 		if (!stats.Visible(player, static_cast<FrameDataStats::Slot>(slot), value, &blocked))
 			continue;
-		// Hitstop and blockstun / hitstun are not listed in the stats row. To bring them back, delete
+		// Hitstop and blockstun are not listed in the stats row. To bring them back, delete
 		// the next line.
-		if (slot == FrameDataStats::Slot_Hitstop || slot == FrameDataStats::Slot_Stun) continue;
+		if (slot == FrameDataStats::Slot_Hitstop || (slot == FrameDataStats::Slot_Stun && blocked)) continue;
 		const char* label = "";
 		switch (slot) {
 		case FrameDataStats::Slot_Flash:   label = "flash"; break;
@@ -316,7 +316,7 @@ void FrameHistoryWindow::Update()
 
 	// Frame advantage and gaps (the old Frame advantage window's numbers), worked out here
 	// whether or not that window is open. Safe to run twice a frame: it acts once per game frame.
-	if (Settings::settingsIni.frameHistoryShowAdvantage)
+	if (Settings::settingsIni.frameHistoryShowFrameData)
 		computeFramedataInteractions();
 
 	if (!g_interfaces.player1.IsCharDataNullPtr() &&
@@ -388,17 +388,8 @@ void FrameHistoryWindow::Draw()
 	const float avail_w = ImGui::GetContentRegionAvail().x;
 	const float avail_h = ImGui::GetContentRegionAvail().y;
 
-	// Advantage and gaps: a narrow column at the right end (two short lines per player, in the
-	// player's own two-row block), so the bar never gets taller (Kam 2026-12-15).
-	// Gap only appears once "Stagger hits too" is ticked; otherwise the column holds Adv alone
-	// and is only as wide as that (Kam 2026-12-18).
-	const bool showAdv = Settings::settingsIni.frameHistoryShowAdvantage;
-	const bool showGap = showAdv && idleActionToggles.ukemiStaggerHit;
-	const float stats_w = !showAdv ? 0.f
-		: ImGui::CalcTextSize(showGap ? "Adv -88  Gap 88" : "Adv -88").x + 16.f;
-
-	// Bars area: content minus label column, the advantage column and X button column
-	const float bars_w = avail_w - label_w - stats_w - btn_size - btn_margin * 2.f;
+	// Bars area: content minus label column and X button column
+	const float bars_w = avail_w - label_w - btn_size - btn_margin * 2.f;
 
 	// Update max frames dynamically from window width (used next Update tick)
 	{
@@ -443,38 +434,6 @@ void FrameHistoryWindow::Draw()
 		dl->AddText(ImVec2(content_start.x + (label_w - sz.x) * 0.5f,
 		                   p2_y + (block_h - sz.y) * 0.5f),
 		            IM_COL32(255, 255, 255, 255), "P2");
-	}
-
-	// --- Advantage and gaps column ---
-	if (showAdv)
-	{
-		const float sx = content_start.x + avail_w - btn_size - btn_margin * 2.f - stats_w + 6.f;
-		const float lh = ImGui::GetTextLineHeight();
-		const int adv = playersInteraction.frameAdvantageToDisplay;
-		// One line per player, in the middle of its block: "Adv +3" (and "Gap 2" with stagger hits on).
-		auto part = [&](float x, float y, const char* tag, const std::string& value, ImU32 col, const char* tip) {
-			const float tagW = ImGui::CalcTextSize(tag).x + 4.f;
-			const float w = tagW + ImGui::CalcTextSize("-88").x;
-			dl->AddText(ImVec2(x, y), IM_COL32(160, 160, 170, 255), tag);
-			dl->AddText(ImVec2(x + tagW, y), col, value.c_str());
-			if (ImGui::IsMouseHoveringRect(ImVec2(x, y), ImVec2(x + w, y + lh)))
-				ImGui::SetTooltip("%s", tip);
-			return w;
-		};
-		const char* advTip = "Adv: frame advantage after the last exchange - how many frames sooner (+) or later (-) this player could act than the other once both were free.";
-		const char* gapTip = "Gap: the frames between two blocked or hit moves of the last string (30 at most). Small gaps are frame traps; a gap lets the defender act.";
-		for (int pl = 0; pl < 2; ++pl)
-		{
-			const float by = pl == 0 ? p1_y : p2_y;
-			const float y = by + (block_h - lh) * 0.5f;
-			const int a = pl == 0 ? adv : -adv;
-			const std::string av = a > 0 ? "+" + std::to_string(a) : std::to_string(a);
-			const float w = part(sx, y, "Adv", av, a > 0 ? IM_COL32(110, 220, 120, 255) : a < 0 ? IM_COL32(235, 95, 95, 255) : IM_COL32(230, 230, 230, 255), advTip);
-			if (!showGap)
-				continue;
-			const int gap = pl == 0 ? playersInteraction.p1GapDisplay : playersInteraction.p2GapDisplay;
-			part(sx + w + 8.f, y, "Gap", gap >= 0 ? std::to_string(gap) : std::string("-"), IM_COL32(230, 230, 230, 255), gapTip);
-		}
 	}
 
 	// --- Frame counter: the same number as in F1 > Overlays (reset with its Reset button or the
@@ -540,7 +499,8 @@ void FrameHistoryWindow::Draw()
 			const int stun = LastStunRun(queue, player, blocked, startIndex);
 			if (stun > 0) {
 				const long long runKey = static_cast<long long>(history.TotalPushed()) - static_cast<long long>(queue.size()) + startIndex;
-				stats.NoteStun(player, stun, blocked, runKey);
+				if (blocked)
+					stats.NoteStun(player, stun, blocked, runKey);
 			}
 		}
 		// frameAdvantageToDisplay is P1's advantage; P2's is its negative.

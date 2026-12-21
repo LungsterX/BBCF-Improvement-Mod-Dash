@@ -97,6 +97,7 @@ private:
 	int m_damage[kPlayers] = {};
 	int m_chip[kPlayers] = {};
 	bool m_wasBlocking[kPlayers] = {};
+	int m_lastHitstun[kPlayers] = {};
 	int m_freeTicks[kPlayers] = {};
 	// HP lost on a tick where neither a block nor a hit flag was up yet (the first hit of a
 	// string): waits a couple of ticks for the flag, then counts as chip or damage.

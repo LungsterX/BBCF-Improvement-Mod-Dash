@@ -226,6 +226,12 @@ void FrameDataStats::Update(const CharData* p1, const CharData* p2, int worldFra
 		const bool blocking = def->blockstun > 0 || def->moveSpecialBlockstun > 0;
 		const bool hitStun = def->hitstun > 0;
 
+		// The hitstun figure is the game's own value (the one Combo data shows), taken on each new
+		// hit. Counting squares on the bar went wrong for states such as freeze.
+		if (hitStun && (newHit || def->hitstun > m_lastHitstun[side]))
+			NoteStun(side, def->hitstun, false, worldFrame);
+		m_lastHitstun[side] = def->hitstun;
+
 		if (blocking || hitStun)
 		{
 			// A blockstring that starts after a long free spell is a new one: its chip starts
