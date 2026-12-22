@@ -1100,12 +1100,11 @@ namespace
 	}
 }
 
-// The Dash Button website names its replays with 32 hex characters; the community database uses 25.
+// The Dash Button website marks its links: bbcfim://replay/dash-<file>.dat. Every other name belongs
+// to the community database, whatever its length.
 static bool IsDashReplayName(const std::string& name)
 {
-	if (name.size() != 36 || name.compare(32, 4, ".dat") != 0)
-		return false;
-	return std::all_of(name.begin(), name.begin() + 32, [](unsigned char c) { return isxdigit(c) != 0; });
+	return name.size() > 9 && name.compare(0, 5, "dash-") == 0;
 }
 
 // A replay from DashReplayHost (a bbcfim:// link on the Dash website). Asked for every time, even when
@@ -1114,7 +1113,7 @@ static bool DownloadDash(const std::string& filename, const std::wstring& path, 
 {
 	std::wstring url = (Settings::settingsIni.dashReplayUseTls ? L"https://" : L"http://")
 		+ utf8_to_utf16(Settings::settingsIni.dashReplayHost) + L":"
-		+ std::to_wstring(Settings::settingsIni.dashReplayPort) + L"/download/" + utf8_to_utf16(filename);
+		+ std::to_wstring(Settings::settingsIni.dashReplayPort) + L"/download/" + utf8_to_utf16(filename.substr(5));   // without the "dash-" marker
 	char* data = nullptr;
 	int version = 0;
 	const unsigned long size = DownloadUrlBinary(url, (void**)&data, &version);
