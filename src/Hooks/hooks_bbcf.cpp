@@ -9842,14 +9842,6 @@ static void DashMacroShowDirection(char* table, const uint8_t (&on)[N])
 		table[index] = 1;
 }
 
-// Raises the flags of a direction and leaves every other flag as the game built it.
-template <size_t N>
-static void DashMacroAddDirection(char* table, const uint8_t (&on)[N])
-{
-	for (uint8_t index : on)
-		table[index] = 1;
-}
-
 // Which button carries the Dash Button --------------------------------------------
 // Stylish players keep using Taunt. Technical players use SP, which does nothing for them,
 // so their Taunt stays a real taunt. The control type is read from the game itself, so there
@@ -9889,7 +9881,6 @@ static int DashMacroControlType(int playerIndex)  // 0 Technical, 1 Stylish, -1 
 //    the dash flags (with an attack button the real direction is kept);
 //  - forward dash running with Taunt held and back/up not held: forward, so it keeps going
 //    (not for Carl: his Doll follows the held direction, so he keeps the real, neutral one).
-//    From 1.2 forward is added on top of the real direction rather than replacing it.
 // Nine also gets her second dash flags from Taunt plus 6 / 4 / 8 / 2.
 static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 {
@@ -10000,18 +9991,6 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	const bool walking = strncmp(action, "CmnActFWalk", 32) == 0 || strncmp(action, "CmnActBWalk", 32) == 0;
 	const bool running = strncmp(action, "CmnActFDash", 32) == 0;
 	const bool holdingUp = direction >= 7;
-
-	// Dash Button 1.2, Jin only: a straight down (2) during the run stops the forward that keeps it
-	// going, so 22C gets a real neutral. It stays off until Dash is released: the game's own hold
-	// counter is moved to a value normal holding does not reach, so it rolls back with the match.
-	constexpr int kRunEndedFrames = 100000;
-	const bool isJin = *reinterpret_cast<int*>(character + kCharIndex) == CharIndex_Jin;
-	if (isJin && running && held >= 2 && direction == 2
-		&& DashMacroRules::RunKeepsRealDirection(DashMacroSync::GetActiveVersion()))
-	{
-		held = kRunEndedFrames;
-		*reinterpret_cast<int*>(character + carrierHeldOffset) = held;
-	}
 
 	// Bang's Overdrive dash (SpecialDash_* / AirSpecialDash_*) is not started by 66 / 44. The
 	// trace showed it starts on the frame after a FRESH direction press, from any state, and that
@@ -10169,62 +10148,12 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 		DashMacroShowDirection(ownTable, kShowNeutral);
 		DashMacroShowDirection(otherTable, kShowNeutral);
 	}
-	else if (held >= 2 && held < kRunEndedFrames && running && !isNine && !isCarl && !holdingBack && !holdingUp && !attackPressed)
+	else if (held >= 2 && running && !isNine && !isCarl && !holdingBack && !holdingUp && !attackPressed)
 	{
 		// Up is left alone so you can still jump out of the run, and attack presses see
 		// the real direction, so Dash held + B is 5B rather than 6B.
-		if (DashMacroRules::RunKeepsRealDirection(rules))
-		{
-			DashMacroAddDirection(ownTable, kShowForward);
-			DashMacroAddDirection(otherTable, kShowBack);
-		}
-		else
-		{
-			DashMacroShowDirection(ownTable, kShowForward);
-			DashMacroShowDirection(otherTable, kShowBack);
-		}
-	}
-
-	{
-		// Diagnostic for 22C out of a Dash Button run: on every attack press, what the game is left
-		// with after the macro, and the first state it changes to afterwards. A press that works and
-		// one that does not can then be compared in DEBUG.txt. Changes nothing.
-		static int s_pressLogs = 0;
-		static int s_waitFrames[2] = { 0, 0 };
-		static char s_pressAction[2][32] = {};
-
-		bool attackEdge = false;
-		for (int button = 0; button < 4; ++button)
-			if (*reinterpret_cast<int*>(character + kAttackHeldFrames + button * 4) == 1)
-				attackEdge = true;
-
-		if (s_waitFrames[playerIndex] > 0)
-		{
-			--s_waitFrames[playerIndex];
-			if (strncmp(action, s_pressAction[playerIndex], 32) != 0)
-			{
-				LOG(2, "[DashInput] P%d then: %.24s -> %.32s\n", playerIndex + 1, s_pressAction[playerIndex], action);
-				s_waitFrames[playerIndex] = 0;
-			}
-		}
-
-		if (attackEdge && s_pressLogs < 80)
-		{
-			++s_pressLogs;
-			char list[1024] = {};
-			int used = 0;
-			for (int i = 0; i < kTableStride && used < (int)sizeof(list) - 8; ++i)
-				if (ownTable[i] != 0)
-					used += _snprintf_s(list + used, sizeof(list) - used, _TRUNCATE, " %02X", i);
-			LOG(2, "[DashInput] P%d press: action %.24s, direction %d, dash held %d, A-D %d %d %d %d, allowed %08X, flags:%s\n",
-				playerIndex + 1, action, direction, held,
-				*reinterpret_cast<int*>(character + kAttackHeldFrames),
-				*reinterpret_cast<int*>(character + kAttackHeldFrames + 4),
-				*reinterpret_cast<int*>(character + kAttackHeldFrames + 8),
-				*reinterpret_cast<int*>(character + kAttackHeldFrames + 12), allowedMoves, list);
-			strncpy_s(s_pressAction[playerIndex], action, _TRUNCATE);
-			s_waitFrames[playerIndex] = 30;
-		}
+		DashMacroShowDirection(ownTable, kShowForward);
+		DashMacroShowDirection(otherTable, kShowBack);
 	}
 }
 
