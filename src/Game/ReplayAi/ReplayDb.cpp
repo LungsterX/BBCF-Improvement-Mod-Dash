@@ -3,8 +3,10 @@
 #include "Core/info.h"
 #include "Core/interfaces.h"
 #include "Core/logger.h"
+#include "Core/Settings.h"
 #include "Core/utils.h"
 #include "Game/ReplayFiles/ReplayFile.h"
+#include "Network/DashMacroSync.h"
 #include "Web/url_downloader.h"
 
 #include <thread>
@@ -1098,6 +1100,54 @@ namespace
 	}
 }
 
+// The Dash Button website names its replays with 32 hex characters; the community database uses 25.
+static bool IsDashReplayName(const std::string& name)
+{
+	if (name.size() != 36 || name.compare(32, 4, ".dat") != 0)
+		return false;
+	return std::all_of(name.begin(), name.begin() + 32, [](unsigned char c) { return isxdigit(c) != 0; });
+}
+
+// A replay from DashReplayHost (a bbcfim:// link on the Dash website). Asked for every time, even when
+// cached: the Dash mark is kept only while the game runs, and the version comes with the download.
+static bool DownloadDash(const std::string& filename, const std::wstring& path, std::string& error)
+{
+	std::wstring url = (Settings::settingsIni.dashReplayUseTls ? L"https://" : L"http://")
+		+ utf8_to_utf16(Settings::settingsIni.dashReplayHost) + L":"
+		+ std::to_wstring(Settings::settingsIni.dashReplayPort) + L"/download/" + utf8_to_utf16(filename);
+	char* data = nullptr;
+	int version = 0;
+	const unsigned long size = DownloadUrlBinary(url, (void**)&data, &version);
+	const ReplayFile* rp = (const ReplayFile*)data;
+	// an error page is shorter than a replay
+	if (size != sizeof(ReplayFile) || rp->valid == 0 || rp->p1_toon >= 0x24 || rp->p2_toon >= 0x24)
+	{
+		delete[] data;
+		error = "the replay is not on the Dash server";
+		return false;
+	}
+	DashMacroSync::MarkDashReplay(data, version);
+
+	CreateDirectoryW(GamePathW(L"BBCF_IM\\ReplayAI").c_str(), nullptr);
+	CreateDirectoryW(GamePathW(L"BBCF_IM\\ReplayAI\\Cache").c_str(), nullptr);
+	FILE* f = nullptr;
+	const std::wstring tmp = path + L".part";
+	bool written = false;
+	if (_wfopen_s(&f, tmp.c_str(), L"wb") == 0 && f)
+	{
+		written = fwrite(data, 1, size, f) == size;
+		fclose(f);
+	}
+	delete[] data;
+	if (!written || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
+	{
+		DeleteFileW(tmp.c_str());
+		error = "cannot write the replay cache";
+		return false;
+	}
+	return true;
+}
+
 bool Download(const std::string& filename, std::string& error)
 {
 	const std::wstring path = CachePath(filename);
@@ -1106,6 +1156,8 @@ bool Download(const std::string& filename, std::string& error)
 		error = "bad replay name";
 		return false;
 	}
+	if (IsDashReplayName(filename) && !Settings::settingsIni.dashReplayHost.empty())
+		return DownloadDash(filename, path, error);
 	WIN32_FILE_ATTRIBUTE_DATA attr = {};
 	if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &attr) && attr.nFileSizeLow == sizeof(ReplayFile))
 		return true;
