@@ -443,9 +443,6 @@ SETTING(bool, dashReplayUseTls, "DashReplayUseTls", "1");
 // In-game replay browser (Replay db): 1 = list and download from the Dash Button database (DashReplay* host
 // above), 0 = the usual community database. Every replay taken from the Dash database is a Dash match.
 SETTING(bool, replayDbUseDash, "ReplayDbUseDash", "1");
-// Replay db browser, Dash Button database only: show only replays played with this Dash Button version.
-// 0 = every version, 10 = 1.0, 11 = 1.1.
-SETTING(int, replayDbDashVersion, "ReplayDbDashVersion", "0");
 SETTING(bool, autoArchive, "autoArchive", "0");
 SETTING(float, FrameHistoryWidth, "FrameHistoryWidth", "12.0");
 SETTING(float, FrameHistoryHeight, "FrameHistoryHeight", "20.0");

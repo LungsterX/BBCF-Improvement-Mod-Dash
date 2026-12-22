@@ -255,6 +255,8 @@ bool ImGui::CheckboxWrapped(const char* label, bool* v)
     bool changed = LabUi::Check("##checkbox", v, nullptr);
 
     SameLine(0.0f, GetStyle().ItemInnerSpacing.x);
+    // The box is centred in a frame-high row, so the label has to be too.
+    AlignTextToFramePadding();
 
     // Wrap at the window's right edge, minus room for a help marker. Computed every frame
     // rather than cached so it tracks a resize.

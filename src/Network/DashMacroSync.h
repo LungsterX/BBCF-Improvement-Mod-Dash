@@ -16,16 +16,10 @@ namespace DashMacroSync
 
 	// For the input parser hook. playerIndex: 0 = P1, 1 = P2.
 	bool IsActiveFor(int playerIndex);
-	// The Dash Button version whose rules apply right now: 10 = 1.0, 11 = 1.1. Online, the version of the
-	// match, fixed when it starts: a player's own pick, or for a spectator the one the players picked (the
-	// spectator's own setting is never touched). In Replay Theater, the replay's version. Offline, the
-	// setting. Only meaningful when IsActiveFor says the player dashes.
+	// The Dash Button version whose rules apply: always the newest.
 	int GetActiveVersion();
 	// The version picked in the F2 window dropdown: 10 or 11.
 	int GetMyVersion();
-	// Replay Theater: the version the replay was played with, chosen with its own dropdown (not saved).
-	int GetReplayVersion();
-	void SetReplayVersion(int version);
 
 	// Replay upload: a "Dash match" is one where both players dash (never a replay being watched).
 	bool IsDashMatch();

@@ -51,10 +51,6 @@ namespace
 	// sent for a spectator. Never touches the setting itself.
 	uint8_t s_matchVersion = 0;
 
-	// Replay Theater: the Dash Button version of the replay. Not saved: starts as our own pick each
-	// time a replay is entered and is changed in the Replay Theater dropdown.
-	uint8_t s_replayVersion = DashMacroRules::kLatestVersion;
-
 	// Replay Theater: one flag per player.
 	bool s_inReplay = false;
 	// Replay Theater: one switch for the whole match (a match is a Dash match or it is not).
@@ -284,8 +280,6 @@ namespace DashMacroSync
 		{
 			s_replayDash = false;
 			s_replayKey = 0;
-			// Replays don't store the Dash Button version either: start from the newest.
-			s_replayVersion = MyVersion();
 		}
 		s_inReplay = inReplay;
 
@@ -321,9 +315,7 @@ namespace DashMacroSync
 					s_replayDash = known;
 					if (known)
 					{
-						if (dbVersion != 0)
-							s_replayVersion = dbVersion;
-						LOG(2, "DashMacro replay from the Dash database: on, version=%d\n", (int)s_replayVersion);
+						LOG(2, "DashMacro replay from the Dash database: on, recorded version=%d\n", (int)dbVersion);
 					}
 				}
 			}
@@ -421,23 +413,8 @@ namespace DashMacroSync
 
 	int GetActiveVersion()
 	{
-		if (IsReplayMode())
-			return s_replayVersion;
-		// Online the rules are fixed when the match starts (see Latch); offline the setting is read live,
-		// like the checkbox.
-		if (IsOnlineMode() && s_latched && s_matchVersion != 0)
-			return s_matchVersion;
-		return MyVersion();
-	}
-
-	int GetReplayVersion()
-	{
-		return s_replayVersion;
-	}
-
-	void SetReplayVersion(int version)
-	{
-		s_replayVersion = DashMacroRules::SanitizeVersion(version);
+		// Only one set of Dash Button rules is offered.
+		return DashMacroRules::kLatestVersion;
 	}
 
 	bool IsDashMatch()
