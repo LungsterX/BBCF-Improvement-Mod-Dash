@@ -28,6 +28,11 @@ namespace DashMacroSync
 	// Off when a replay is entered, or set from the replay's note when it has one; the user can change it.
 	bool IsReplayMode();
 	bool GetReplayDash();
+	// The rules a watched replay plays with: 12 or 13.
+	int GetReplayVersion();
+	void SetReplayVersion(int version);
+	// The Dash Button version known for a replay file, 0 if it is not known to be a Dash match.
+	int GetReplayFileVersion(const void* replayFile);
 	void SetReplayDash(bool on);
 	// A replay file (0x10000 bytes, same layout as the game's replay buffer) that is known to come from a Dash
 	// match, e.g. downloaded from our replay database. Remembered by its key until the game closes; when it is

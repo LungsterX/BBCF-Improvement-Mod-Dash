@@ -55,6 +55,13 @@ namespace
 	bool s_inReplay = false;
 	// Replay Theater: one switch for the whole match (a match is a Dash match or it is not).
 	bool s_replayDash = false;
+	uint8_t s_replayVersion = DashMacroRules::kLatestVersion;
+
+	// Only 1.2 and 1.3 are offered for replays; anything older or unknown plays as 1.2.
+	uint8_t ReplayRules(int version)
+	{
+		return version >= DashMacroRules::kVersion13 ? DashMacroRules::kVersion13 : DashMacroRules::kVersion12;
+	}
 	uint64_t s_replayKey = 0; // which loaded replay the boxes were last set for
 	// Keys of replays known to be Dash matches (see MarkDashReplay), with the Dash Button version the database
 	// says each was played with (10 or 11; 0 = the database didn't say).
@@ -258,6 +265,30 @@ namespace DashMacroSync
 		s_replayDash = on;
 	}
 
+	int GetReplayVersion()
+	{
+		return s_replayVersion;
+	}
+
+	void SetReplayVersion(int version)
+	{
+		s_replayVersion = ReplayRules(version);
+	}
+
+	int GetReplayFileVersion(const void* replayFile)
+	{
+		if (!replayFile)
+			return 0;
+		const char* buffer = static_cast<const char*>(replayFile);
+		bool p1, p2;
+		if (ReadMarker(buffer, p1, p2))
+			return (p1 || p2) ? DashMacroRules::kVersion12 : 0;
+		const uint64_t key = ReplayKey(buffer);
+		std::lock_guard<std::mutex> lock(s_dashReplayKeysMutex);
+		const auto it = s_dashReplayKeys.find(key);
+		return it == s_dashReplayKeys.end() ? 0 : ReplayRules(it->second);
+	}
+
 	void MarkDashReplay(const void* replayFile, int version)
 	{
 		if (!replayFile)
@@ -279,6 +310,7 @@ namespace DashMacroSync
 		if (inReplay && !s_inReplay)
 		{
 			s_replayDash = false;
+			s_replayVersion = DashMacroRules::kLatestVersion;
 			s_replayKey = 0;
 		}
 		s_inReplay = inReplay;
@@ -297,6 +329,8 @@ namespace DashMacroSync
 				{
 					// An old note that set only one player counts as on.
 					s_replayDash = p1 || p2;
+					// Notes come from older builds.
+					s_replayVersion = DashMacroRules::kVersion12;
 					LOG(2, "DashMacro replay note: P1=%d P2=%d -> %d\n", p1, p2, (int)s_replayDash);
 				}
 				else
@@ -313,6 +347,7 @@ namespace DashMacroSync
 					// A replay from our database is a Dash match, played with the Dash Button version the
 					// database stored for it. Without one (an old database) the version stays as it was.
 					s_replayDash = known;
+					s_replayVersion = known ? ReplayRules(dbVersion) : DashMacroRules::kLatestVersion;
 					if (known)
 					{
 						LOG(2, "DashMacro replay from the Dash database: on, recorded version=%d\n", (int)dbVersion);
@@ -413,7 +448,9 @@ namespace DashMacroSync
 
 	int GetActiveVersion()
 	{
-		// Only one set of Dash Button rules is offered.
+		// Replays can be 1.2 or 1.3; everything else uses the newest rules.
+		if (IsReplayMode())
+			return s_replayVersion;
 		return DashMacroRules::kLatestVersion;
 	}
 

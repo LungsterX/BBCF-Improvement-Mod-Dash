@@ -24,6 +24,31 @@ namespace DashMacroRules
 		return version == kVersion10 || version == kVersion11 || version == kVersion12 || version == kVersion13;
 	}
 
+	// The Dash Button version a replay name carries: "Dash1.3_x.dat" / "dash1.3-x.dat" -> 13,
+	// plain "Dash_x.dat" / "dash-x.dat" -> 12. 0 when it is not a Dash name.
+	// prefix receives the length of the marker, including its separator.
+	inline int VersionFromName(const char* name, int* prefix = nullptr)
+	{
+		const char* marker = "dash";
+		int i = 0;
+		for (; marker[i]; i++)
+			if ((name[i] | 0x20) != marker[i])
+				return 0;
+		int version = kVersion12;
+		if (name[i] == ' ')
+			i++;
+		if (name[i] >= '0' && name[i] <= '9' && name[i + 1] == '.' && name[i + 2] >= '0' && name[i + 2] <= '9')
+		{
+			version = (name[i] - '0') * 10 + (name[i + 2] - '0');
+			i += 3;
+		}
+		if (name[i] != '-' && name[i] != '_')
+			return 0;
+		if (prefix)
+			*prefix = i + 1;
+		return version;
+	}
+
 	// The value stored in settings.ini, or the newest version when it holds something unknown.
 	inline uint8_t SanitizeVersion(int version)
 	{

@@ -168,7 +168,9 @@ void replace_all(
         if (total_bytes_read == REPLAY_FILE_SIZE && !dashHost.empty() &&
             (url.compare(0, 8 + dashHost.size(), "https://" + dashHost) == 0 ||
              url.compare(0, 7 + dashHost.size(), "http://" + dashHost) == 0)) {
-            DashMacroSync::MarkDashReplay(buffer, dashVersion);
+            // A version in the file name wins over the server's header.
+            const int nameVersion = DashMacroRules::VersionFromName(url.c_str() + url.find_last_of('/') + 1);
+            DashMacroSync::MarkDashReplay(buffer, nameVersion ? nameVersion : dashVersion);
         }
 
         return total_bytes_read > 0;
@@ -213,6 +215,10 @@ void replace_all(
         
         replace_all(fin, ":", "_");
         replace_all(fin, " ", "_");
+
+        const int dashVersion = DashMacroSync::GetReplayFileVersion(file);
+        if (dashVersion)
+            fin = "Dash" + std::to_string(dashVersion / 10) + "." + std::to_string(dashVersion % 10) + "_" + fin;
 
         return fin;
     }
@@ -591,8 +597,10 @@ void ReplayFileManager::load_replay_list_from_db(int page, int character1, std::
 
         // Every replay in the Dash database is a Dash match: remember it, so that loading it turns on the
         // Dash Button toggle in Replay Theater (see DashMacroSync::OnUpdate).
-        if (useDash)
-            DashMacroSync::MarkDashReplay(rp, replayDashVersion);
+        if (useDash) {
+            const int nameVersion = DashMacroRules::VersionFromName(page_filenames[j].c_str());
+            DashMacroSync::MarkDashReplay(rp, nameVersion ? nameVersion : replayDashVersion);
+        }
 
         std::ofstream file(new_name, std::fstream::binary);
         file.write((char*)rp, sizeof(*rp));

@@ -1104,16 +1104,18 @@ namespace
 // to the community database, whatever its length.
 static bool IsDashReplayName(const std::string& name)
 {
-	return name.size() > 9 && name.compare(0, 5, "dash-") == 0;
+	return name.size() > 9 && DashMacroRules::VersionFromName(name.c_str()) != 0;
 }
 
 // A replay from DashReplayHost (a bbcfim:// link on the Dash website). Asked for every time, even when
 // cached: the Dash mark is kept only while the game runs, and the version comes with the download.
 static bool DownloadDash(const std::string& filename, const std::wstring& path, std::string& error)
 {
+	int prefix = 0;
+	const int nameVersion = DashMacroRules::VersionFromName(filename.c_str(), &prefix);
 	std::wstring url = (Settings::settingsIni.dashReplayUseTls ? L"https://" : L"http://")
 		+ utf8_to_utf16(Settings::settingsIni.dashReplayHost) + L":"
-		+ std::to_wstring(Settings::settingsIni.dashReplayPort) + L"/download/" + utf8_to_utf16(filename.substr(5));   // without the "dash-" marker
+		+ std::to_wstring(Settings::settingsIni.dashReplayPort) + L"/download/" + utf8_to_utf16(filename.substr(prefix));   // without the Dash marker
 	char* data = nullptr;
 	int version = 0;
 	const unsigned long size = DownloadUrlBinary(url, (void**)&data, &version);
@@ -1125,7 +1127,7 @@ static bool DownloadDash(const std::string& filename, const std::wstring& path, 
 		error = "the replay is not on the Dash server";
 		return false;
 	}
-	DashMacroSync::MarkDashReplay(data, version);
+	DashMacroSync::MarkDashReplay(data, nameVersion);
 
 	CreateDirectoryW(GamePathW(L"BBCF_IM\\ReplayAI").c_str(), nullptr);
 	CreateDirectoryW(GamePathW(L"BBCF_IM\\ReplayAI\\Cache").c_str(), nullptr);

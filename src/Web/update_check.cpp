@@ -6,6 +6,7 @@
 
 #include "Core/info.h"
 #include "Core/logger.h"
+#include "Core/utils.h"
 #include "Core/interfaces.h"
 #include "Overlay/Logger/ImGuiLogger.h"
 #include "Overlay/WindowManager.h"
@@ -127,6 +128,8 @@ void StartAsyncReplayUpload() {
 		// Say which Dash Button rules the match was played with: the upload thread starts a moment later,
 		// when the match state may already be gone.
 		SetDashUploadVersion(DashMacroSync::GetActiveVersion());
+		// Remember it, so that an archived copy of this match gets the version in its name.
+		DashMacroSync::MarkDashReplay(GetBbcfBaseAdress() + 0x11B0348, DashMacroSync::GetActiveVersion());
 		CloseHandle(CreateThread(nullptr, 0, (LPTHREAD_START_ROUTINE)UploadDashReplayBinary, nullptr, 0, nullptr));
 		return;
 	}

@@ -718,6 +718,10 @@ static void DrawReplayDashMacroSettings()
 	ImGui::HorizontalSpacing();
 	if (ImGui::CheckboxWrapped((L("Dash Button") + "##replay_dash").c_str(), &on))
 		DashMacroSync::SetReplayDash(on);
+	ImGui::HorizontalSpacing();
+	int choice = DashMacroSync::GetReplayVersion() == DashMacroRules::kVersion13 ? 1 : 0;
+	if (ImGui::Combo("##replay_dash_version", &choice, "Dash 1.2\0Dash 1.3\0"))
+		DashMacroSync::SetReplayVersion(choice ? DashMacroRules::kVersion13 : DashMacroRules::kVersion12);
 	ImGui::ShowHelpMarkerSameLine(L("Replays only store the buttons that were pressed, so the game can't tell a Taunt or SP press from a Dash Button press. It turns on by itself for replays from the Dash Button database. Tick it for a replay that was played with the Dash Button (Taunt for Stylish, SP for Technical). Set it before the replay starts: changing it later only affects what happens from that point.").c_str());
 
 }
