@@ -496,25 +496,19 @@ namespace MainMenu
 			// They show the characters' data, so only in a match (any mode); they open anyway.
 			const bool usable = isInMatch() && !g_interfaces.player1.IsCharDataNullPtr() && !g_interfaces.player2.IsCharDataNullPtr();
 			const std::string reason = usable ? std::string() : L("in a match");
-#ifdef BBCF_DEV_TOOLS
-			// The raw input buffers (the game's 66/44/236/623... motion timers): a developer
-			// readout, kept for future work but off the menu in normal builds (Kam 2026-12-15).
+			// The raw input buffers (the game's 66/44/236/623... motion timers).
 			const float w = (ImGui::GetContentRegionAvail().x - gap * 2.0f) / 3.0f;
 			IWindow* p1 = ctx.container->GetWindow(WindowType_InputBufferP1);
 			IWindow* p2 = ctx.container->GetWindow(WindowType_InputBufferP2);
 			Anchor(Overlays_InputDisplay);
-			if (ModeTile("##inputs_p1", LabUi::Icon_Keyboard, "Input buffers P1 (dev)",
+			if (ModeTile("##inputs_p1", LabUi::Icon_Keyboard, "Input buffers P1",
 					Messages.Input_buffer_button_tooltip(), p1 && p1->IsOpen(), w, h, reason) && p1)
 				p1->ToggleOpen();
 			ImGui::SameLine(0.0f, gap);
-			if (ModeTile("##inputs_p2", LabUi::Icon_Keyboard, "Input buffers P2 (dev)",
+			if (ModeTile("##inputs_p2", LabUi::Icon_Keyboard, "Input buffers P2",
 					Messages.Input_buffer_button_tooltip(), p2 && p2->IsOpen(), w, h, reason) && p2)
 				p2->ToggleOpen();
 			ImGui::SameLine(0.0f, gap);
-#else
-			const float w = ImGui::GetContentRegionAvail().x;
-			(void)gap;
-#endif
 			Anchor(Overlays_ComboData);
 			if (ModeTile("##combo_data", LabUi::Icon_Chart, L("Combo data").c_str(),
 					L("The combo being done, as it goes: combo time against the hitstun decay steps, hitstun left, proration, heat and the moves already used.").c_str(), combo && combo->IsOpen(), w, h, reason) && combo)
