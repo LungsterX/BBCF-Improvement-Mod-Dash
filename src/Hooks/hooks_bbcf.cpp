@@ -10026,6 +10026,15 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 
 	const int rules = DashMacroSync::GetActiveVersion();
 
+	// 1.3: when SP is not the Dash Button (Stylish), an SP press counts like an attack press, so
+	// the macro leaves the held direction as the player has it.
+	if (!carrierIsSpecial && DashMacroRules::SpecialUsesRealDirection(rules))
+	{
+		const int frames = *reinterpret_cast<int*>(character + kSpecialHeldFrames);
+		if (frames >= 1 && frames <= kAttackPressFrames)
+			attackPressed = true;
+	}
+
 	for (int side = 0; side < 2; ++side)
 	{
 		char* flags = character + kFlagTables + side * kTableStride;

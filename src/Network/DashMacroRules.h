@@ -15,12 +15,13 @@ namespace DashMacroRules
 	constexpr uint8_t kVersion10 = 10;
 	constexpr uint8_t kVersion11 = 11;
 	constexpr uint8_t kVersion12 = 12;
+	constexpr uint8_t kVersion13 = 13;
 	constexpr uint8_t kLatestVersion = MOD_DASH_VERSION_MAJOR * 10 + MOD_DASH_VERSION_MINOR;
-	static_assert(kLatestVersion == kVersion12, "info.h has a Dash Button version this build has no rules for");
+	static_assert(kLatestVersion == kVersion13, "info.h has a Dash Button version this build has no rules for");
 
 	inline bool IsKnownVersion(int version)
 	{
-		return version == kVersion10 || version == kVersion11 || version == kVersion12;
+		return version == kVersion10 || version == kVersion11 || version == kVersion12 || version == kVersion13;
 	}
 
 	// The value stored in settings.ini, or the newest version when it holds something unknown.
@@ -45,6 +46,12 @@ namespace DashMacroRules
 	inline bool DashAttackFromWalk(int version)
 	{
 		return version >= kVersion12;
+	}
+
+	// 1.3: Stylish SP sees the real direction, so Dash + SP in neutral is the neutral special.
+	inline bool SpecialUsesRealDirection(int version)
+	{
+		return version >= kVersion13;
 	}
 
 	constexpr uint8_t kBaseMajor = MOD_BASE_VERSION_MAJOR;
