@@ -79,6 +79,12 @@ namespace DashMacroRules
 		return version >= kVersion13;
 	}
 
+	// 1.3: a Dash Button backdash has no buffer. It is asked for on the press frame only.
+	inline int BackDashFrames(int version)
+	{
+		return version >= kVersion13 ? 1 : 3;
+	}
+
 	constexpr uint8_t kBaseMajor = MOD_BASE_VERSION_MAJOR;
 	constexpr uint8_t kBaseMinor = MOD_BASE_VERSION_MINOR;
 	constexpr uint8_t kBasePatch = MOD_BASE_VERSION_PATCH;

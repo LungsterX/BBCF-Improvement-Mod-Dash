@@ -10050,7 +10050,9 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 		if (!carrierIsSpecial)
 			flags[kFlagTaunt] = 0;
 
-		if (isNine && held >= 1 && held <= kNineFlagFrames)
+		// Nine's second dash backward is a backdash too.
+		if (isNine && held >= 1 && held <= (backHere && (direction == 4 || direction == 6)
+			&& DashMacroRules::BackDashFrames(rules) == 1 ? 1 : kNineFlagFrames))
 		{
 			if (direction == 8)
 				flags[kFlagNine88] |= 1;
@@ -10069,8 +10071,8 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 			if (held == 1 && DashMacroRules::PerFacingDirection(rules))
 				timers[side] = 0;
 
-			// Like a real 44: up to 3 frames, gone as soon as back is released.
-			if (held >= 1 && held <= 3)
+			// 1.3: the press frame only. Older rules: up to 3 frames, gone as soon as back is released.
+			if (held >= 1 && held <= DashMacroRules::BackDashFrames(rules))
 				flags[kFlagBackDash] |= 1;
 			continue;
 		}
