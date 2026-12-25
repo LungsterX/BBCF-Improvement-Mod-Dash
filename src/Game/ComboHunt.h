@@ -1,0 +1,16 @@
+#pragma once
+
+// Combo hunt tool (first version): searches the timing of each step of a route in training mode.
+// Built on the TAS editor's savestate and input playback; every trial starts from its base state.
+// Route and results live in BBCF_IM\ComboHunt\. See docs/ComboHunt.md.
+namespace ComboHunt
+{
+	// Game thread, once per battle frame: records what the running trial looks like.
+	void OnGameFrame();
+	// Overlay, once per rendered frame while TAS mode is active: judges trials, starts the next.
+	void Update();
+	// Drops a running hunt (TAS mode was left).
+	void Cancel();
+	// Controls, drawn inside the TAS combo editor.
+	void DrawSection();
+}

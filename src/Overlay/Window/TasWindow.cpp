@@ -7,6 +7,7 @@
 #include "Core/NativeFileDialog.h"
 #include "Core/interfaces.h"
 #include "Core/utils.h"
+#include "Game/ComboHunt.h"
 #include "Game/TasManager.h"
 #include "Game/gamestates.h"
 #include "Overlay/imgui_utils.h"
@@ -223,9 +224,11 @@ void TasWindow::Update() {
         if (IsOpen()) {
             manager.Exit();
         }
+        ComboHunt::Cancel();
         return;
     }
     manager.PollPendingBaseSave();
+    ComboHunt::Update();
 
     if (manager.IsPlaying() && manager.IsPlaybackUiHidden()) {
         if (HotkeyManager::WasPressed(HotkeyManager::Hotkey_TasParse)) {
@@ -386,6 +389,7 @@ void TasWindow::Draw() {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
 
+    ComboHunt::DrawSection();
     DrawFileSection(manager);
     DrawFooter(manager);
 

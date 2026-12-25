@@ -45,6 +45,7 @@
 #include "Audio/MusicManager.h"
 #include "Game/Playbacks/UnlimitedPlaybackManager.h"
 #include "Game/TasManager.h"
+#include "Game/ComboHunt.h"
 #include "Game/ReplayTakeover/ReplayTakeoverFeatureFlags.h"
 #include <array>
 #include <cstring>
@@ -9306,6 +9307,7 @@ void __declspec(naked)GetFrameCounter()
 	}
 	UnlimitedPlaybackManager::Instance().Tick();
 	TasManager::Instance().Update();
+	ComboHunt::OnGameFrame();
 	RankedProbeTickFrameState();
 	RankedAutomationHarness::Tick();
 	GetMusicManager().Update();
