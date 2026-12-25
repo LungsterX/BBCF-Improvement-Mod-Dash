@@ -125,6 +125,19 @@ namespace
 		if (g_csv.is_open()) g_csv.close();
 	}
 
+	void Record(size_t frame)
+	{
+		CharData* p1 = g_interfaces.player1.GetData();
+		CharData* p2 = g_interfaces.player2.GetData();
+		if (frame >= g_samples.size() || !p1 || !p2) return;
+
+		Sample& s = g_samples[frame];
+		s.valid = true;
+		s.action = ActionName(p1->currentAction);
+		s.hitstun = p2->hitstun;
+		s.hits = p2->hitCount;
+	}
+
 	// Base state -> the chosen prefix -> `gap` waiting frames -> the step -> the tail.
 	void StartTrial()
 	{
@@ -150,7 +163,14 @@ namespace
 		for (int f = 0; f < frames; ++f) p2 += g_crouching ? "2 " : "5 ";
 
 		g_samples.assign(frames + 1, Sample());
-		if (!tas.LoadBaseSnapshot() || !tas.SetInputText(p1, p2) || !tas.AdvanceFrames(frames))
+		if (!tas.LoadBaseSnapshot())
+		{
+			Finish("Stopped: " + tas.GetError());
+			return;
+		}
+		// Playback only reports frames from 1 on: take the start position here.
+		Record(0);
+		if (!tas.SetInputText(p1, p2) || !tas.AdvanceFrames(frames))
 		{
 			Finish("Stopped: " + tas.GetError());
 			return;
@@ -302,16 +322,7 @@ namespace
 void ComboHunt::OnGameFrame()
 {
 	if (g_phase != Phase::Running) return;
-	const size_t frame = TasManager::Instance().GetCursor();
-	CharData* p1 = g_interfaces.player1.GetData();
-	CharData* p2 = g_interfaces.player2.GetData();
-	if (frame >= g_samples.size() || !p1 || !p2) return;
-
-	Sample& s = g_samples[frame];
-	s.valid = true;
-	s.action = ActionName(p1->currentAction);
-	s.hitstun = p2->hitstun;
-	s.hits = p2->hitCount;
+	Record(TasManager::Instance().GetCursor());
 }
 
 void ComboHunt::Update()
