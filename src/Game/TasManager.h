@@ -128,6 +128,9 @@ public:
     // and re-simulates the stored input up to that point. This is how the transport bar
     // scrubs. Nothing is deleted until the user actually commits new input there.
     bool SeekToFrame(size_t targetFrame);
+    // Combo hunt: savestate at the paused playhead, so SeekToFrame(playhead) restores it
+    // without replaying. Uses the first keyframe slot, which periodic captures then leave alone.
+    bool SaveCheckpoint();
     // Seek relative to the playhead. Negative goes back. Forward past the end of the movie
     // extends it with neutral frames rather than stopping, so stepping forward always does
     // something - overshooting the end by 5 simply appends 5 idle frames.

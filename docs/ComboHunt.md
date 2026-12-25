@@ -13,8 +13,14 @@ Results: `BBCF_IM\ComboHunt\results_<time>.csv`, one row per try.
 - `press_frame`: frame of the step's last input, counted from the saved start position.
 - `earlier_gaps`: the gaps used for the steps before.
 
-For each step every gap is tried. The search then follows the first working gap, and goes back to
-the next one if a later step has none. It stops at the first full route, so it is not yet a full
-map of every route.
+With "Stop at first full route" ticked, the search moves on at the first gap that works. Unticked,
+for each step every gap is tried. The search then follows the first working gap, and goes back to
+the next one if a later step has none. With "Stop at first full route" unticked it follows every
+working gap, up to the max wait. Full routes are listed in `routes_<time>.csv`.
 
-Not done yet: full tree mapping, turbo speed, loadable combo file, rhythm screen.
+In that mode a movement step (dash) is first probed by repeating its input, to find the earliest frame
+it can happen, and the step before it is followed from its latest working gap.
+
+Tries start from a savestate taken after the chosen steps, and end as soon as they succeed.
+
+Not done yet: turbo speed, loadable combo file, rhythm screen.

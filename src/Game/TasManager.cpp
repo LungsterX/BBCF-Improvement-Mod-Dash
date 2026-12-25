@@ -951,6 +951,24 @@ bool TasManager::SeekToFrame(size_t targetFrame) {
     return BeginMovieRun(TasRunState::ReplayingMovie, targetFrame);
 }
 
+bool TasManager::SaveCheckpoint() {
+    if (!m_active || IsPlaybackRunning() || !m_snapshotOwner || m_keyframes.empty() || m_playhead == 0) {
+        return false;
+    }
+    if (!m_snapshotOwner->save_snapshot_index(kTasFirstKeyframeSlot)) {
+        SetError(L("Base-state save failed.").c_str());
+        return false;
+    }
+    // Any other keyframe at this frame would be picked instead of this one or duplicate it.
+    for (Keyframe& keyframe : m_keyframes) {
+        if (keyframe.movieFrame == m_playhead) keyframe.valid = false;
+    }
+    m_keyframes[0].movieFrame = m_playhead;
+    m_keyframes[0].valid = true;
+    m_keyframes[0].sectionCheckpoint = true;
+    return true;
+}
+
 bool TasManager::SeekRelative(int delta) {
     if (delta == 0) {
         return true;

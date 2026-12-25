@@ -7,6 +7,7 @@
 #include <imgui.h>
 
 #include <Windows.h>
+#include <algorithm>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
@@ -41,9 +42,11 @@ namespace
 		int gap = 0;
 		std::vector<int> working;
 		size_t follow = 0;
+		bool latestFirst = false;   // one-route mode: the working waits are followed latest first
+		bool probed = false;        // movement step: the earliest moment has been looked for
 	};
 
-	enum class Phase { Idle, WaitingForBase, Running };
+	enum class Phase { Idle, WaitingForBase, Positioning, Probing, Running };
 
 	Phase g_phase = Phase::Idle;
 	std::vector<Step> g_route;
@@ -56,6 +59,10 @@ namespace
 	bool g_crouching = false;
 	int g_trials = 0;
 	int g_pressFrame = 0;
+	int g_checkpoint = 0;           // movie frame of the savestate tries start from
+	bool g_stopAtFirst = true;
+	int g_routes = 0;
+	std::ofstream g_routesCsv;
 
 	std::wstring Folder()
 	{
@@ -123,6 +130,7 @@ namespace
 		g_status = status;
 		g_phase = Phase::Idle;
 		if (g_csv.is_open()) g_csv.close();
+		if (g_routesCsv.is_open()) g_routesCsv.close();
 	}
 
 	void Record(size_t frame)
@@ -138,44 +146,105 @@ namespace
 		s.hits = p2->hitCount;
 	}
 
-	// Base state -> the chosen prefix -> `gap` waiting frames -> the step -> the tail.
+	// Numpad text for `waits` frames of the step's filler and then its input.
+	std::string StepText(const Step& step, int wait, int* frames)
+	{
+		std::string text;
+		for (int f = 0; f < wait; ++f) text += step.filler + " ";
+		std::vector<uint16_t> parsed;
+		TasManager::TryParseCommand(step.input, &parsed);
+		text += step.input + " ";
+		*frames += wait + static_cast<int>(parsed.size());
+		return text;
+	}
+
+	// Plays `p1` from the current position, with the dummy holding its direction.
+	bool Play(const std::string& p1, int frames)
+	{
+		TasManager& tas = TasManager::Instance();
+		std::string p2;
+		for (int f = 0; f < frames; ++f) p2 += g_crouching ? "2 " : "5 ";
+		return tas.SetInputText(p1, p2) && tas.AdvanceFrames(frames);
+	}
+
+	// One try: savestate after the chosen steps -> wait -> the step -> the tail.
 	void StartTrial()
 	{
 		TasManager& tas = TasManager::Instance();
 		const size_t current = g_levels.size() - 1;
-		std::string p1;
-		int frames = 0;
 
-		for (size_t i = 0; i <= current; ++i)
+		const bool loaded = g_checkpoint == 0 ? tas.LoadBaseSnapshot()
+			: tas.SeekToFrame(g_checkpoint) && !tas.IsPlaybackRunning();
+		if (!loaded)
 		{
-			const int gap = i < current ? g_chosen[i] : g_levels[i].gap;
-			for (int f = 0; f < gap; ++f) p1 += g_route[i].filler + " ";
-			std::vector<uint16_t> parsed;
-			TasManager::TryParseCommand(g_route[i].input, &parsed);
-			p1 += g_route[i].input + " ";
-			frames += gap + static_cast<int>(parsed.size());
+			Finish("Stopped: could not load the savestate. " + tas.GetError());
+			return;
 		}
-		g_pressFrame = frames - 1;
+
+		// Movement step, one-route mode: first repeat its input to see when it can happen at all.
+		const bool probe = g_stopAtFirst && !g_route[current].mustHit && !g_levels[current].probed;
+
+		int frames = 0;
+		std::string p1;
+		if (probe)
+		{
+			while (frames <= g_maxGap)
+			{
+				p1 += StepText(g_route[current], 0, &frames) + "5 ";
+				++frames;
+			}
+		}
+		else
+		{
+			p1 = StepText(g_route[current], g_levels[current].gap, &frames);
+		}
+		g_pressFrame = g_checkpoint + frames - 1;
 		for (int f = 0; f < kTailFrames; ++f) p1 += "5 ";
 		frames += kTailFrames;
 
-		std::string p2;
-		for (int f = 0; f < frames; ++f) p2 += g_crouching ? "2 " : "5 ";
+		// Keep what was seen up to the savestate, forget the previous try after it.
+		g_samples.resize(g_checkpoint + 1);
+		g_samples.resize(g_checkpoint + frames + 1);
+		// Playback only reports frames after the start: take the start position here.
+		Record(g_checkpoint);
+		if (!Play(p1, frames))
+		{
+			Finish("Stopped: " + tas.GetError());
+			return;
+		}
+		g_phase = probe ? Phase::Probing : Phase::Running;
+	}
 
-		g_samples.assign(frames + 1, Sample());
+	// Called when the search moves to another step: play the chosen steps once, then savestate.
+	void EnterLevel()
+	{
+		TasManager& tas = TasManager::Instance();
+		g_checkpoint = 0;
+		g_samples.clear();
+		if (g_chosen.empty())
+		{
+			StartTrial();
+			return;
+		}
+
+		std::string p1;
+		int frames = 0;
+		for (size_t i = 0; i < g_chosen.size(); ++i) p1 += StepText(g_route[i], g_chosen[i], &frames);
+
+		g_samples.resize(frames + 1);
 		if (!tas.LoadBaseSnapshot())
 		{
 			Finish("Stopped: " + tas.GetError());
 			return;
 		}
-		// Playback only reports frames from 1 on: take the start position here.
 		Record(0);
-		if (!tas.SetInputText(p1, p2) || !tas.AdvanceFrames(frames))
+		g_checkpoint = frames;
+		if (!Play(p1, frames))
 		{
 			Finish("Stopped: " + tas.GetError());
 			return;
 		}
-		g_phase = Phase::Running;
+		g_phase = Phase::Positioning;
 	}
 
 	// Did the step's move come out, and (for attacks) hit while the combo was still going?
@@ -194,7 +263,8 @@ namespace
 		for (int f = g_pressFrame + 1; f < static_cast<int>(g_samples.size()); ++f)
 		{
 			const Sample& s = g_samples[f];
-			if (!s.valid || s.action == before.action) continue;
+			// Falling back to neutral is the previous move ending, not this one coming out.
+			if (!s.valid || s.action == before.action || s.action.find("_NEUTRAL") != std::string::npos) continue;
 			if (!step.expect.empty() && s.action.find(step.expect) == std::string::npos) continue;
 			started = f;
 			*action = s.action;
@@ -231,6 +301,94 @@ namespace
 		return false;
 	}
 
+	void RouteFound(int lastWait)
+	{
+		for (int gap : g_chosen) g_routesCsv << gap << ' ';
+		g_routesCsv << lastWait << '\n';
+		g_routesCsv.flush();
+		++g_routes;
+	}
+
+	// Goes on to the next step with `wait` chosen for the current one.
+	void Descend(int wait)
+	{
+		g_chosen.push_back(wait);
+		g_levels.push_back(Level());
+		EnterLevel();
+	}
+
+	// The top step has nothing more to try: find the next thing to do.
+	void Backtrack()
+	{
+		while (!g_levels.empty())
+		{
+			Level& top = g_levels.back();
+			const bool hasNext = g_levels.size() < g_route.size();
+
+			// Waits that were mapped first and are followed afterwards.
+			if (hasNext && (!g_stopAtFirst || top.latestFirst) && top.follow < top.working.size())
+			{
+				const int wait = top.working[top.follow++];
+				Descend(wait);
+				return;
+			}
+			g_levels.pop_back();
+			if (!g_chosen.empty()) g_chosen.pop_back();
+
+			// One-route mode: a step followed as soon as it worked carries on from its next wait.
+			// A movement step is not retried later: holding its direction while the next step
+			// waits covers that.
+			if (g_stopAtFirst && g_levels.size() > 1 && !g_levels.back().latestFirst &&
+				g_route[g_levels.size() - 1].mustHit && g_levels.back().gap < g_maxGap)
+			{
+				++g_levels.back().gap;
+				EnterLevel();
+				return;
+			}
+		}
+		Finish(g_routes ? "Checked everything: " + std::to_string(g_routes) + " complete routes."
+			: std::string("No working route found. Try a larger max wait or check the CSV."));
+	}
+
+	// The repeated input has played: start testing just before the move first happened.
+	void FinishProbe()
+	{
+		const size_t current = g_levels.size() - 1;
+		const Step& step = g_route[current];
+		Level& level = g_levels[current];
+		std::string reason, action;
+		int hitFrame = -1;
+		const int lastPress = g_pressFrame;
+		g_pressFrame = g_checkpoint;
+		const bool seen = Judge(step, false, &reason, &action, &hitFrame);
+		g_pressFrame = lastPress;
+
+		int first = -1;
+		for (int f = g_checkpoint + 1; seen && f < static_cast<int>(g_samples.size()); ++f)
+		{
+			if (g_samples[f].valid && g_samples[f].action == action) { first = f; break; }
+		}
+
+		for (int gap : g_chosen) g_csv << gap << ' ';
+		g_csv << ',' << current + 1 << ',' << step.input << ",probe," << first << ','
+			<< (seen ? "possible" : "never") << ",repeated input," << action << ",-1\n";
+		g_csv.flush();
+		++g_trials;
+		level.probed = true;
+
+		if (first < 0)
+		{
+			Backtrack();
+			return;
+		}
+		std::vector<uint16_t> parsed;
+		TasManager::TryParseCommand(step.input, &parsed);
+		// A few frames early, so the exact first wait is still found by testing.
+		const int wait = first - g_checkpoint - static_cast<int>(parsed.size()) - 3;
+		level.gap = wait < 0 ? 0 : (wait > g_maxGap ? g_maxGap : wait);
+		StartTrial();
+	}
+
 	void Advance()
 	{
 		const size_t current = g_levels.size() - 1;
@@ -247,38 +405,39 @@ namespace
 		g_csv.flush();
 		if (works) level.working.push_back(level.gap);
 
+		const bool last = current + 1 == g_route.size();
+		// Before a movement step the latest timing is often the one that works, so map this
+		// step's window first and then follow it from the latest wait.
+		level.latestFirst = g_stopAtFirst && !last && !g_route[current + 1].mustHit;
+
+		if (works && g_stopAtFirst && !level.latestFirst)
+		{
+			if (last)
+			{
+				RouteFound(level.gap);
+				Finish("Route found. See routes and results files.");
+				return;
+			}
+			Descend(level.gap);
+			return;
+		}
+
 		// The first step has nothing before it, so waiting changes nothing.
 		const int lastGap = current == 0 ? 0 : g_maxGap;
-		if (level.gap < lastGap)
+		const bool windowClosed = level.latestFirst && !works && !level.working.empty();
+		if (!windowClosed && level.gap < lastGap)
 		{
 			++level.gap;
 			StartTrial();
 			return;
 		}
 
-		// This step is mapped. Follow a working gap, going back where there is none left.
-		while (!g_levels.empty())
+		if (level.latestFirst) std::reverse(level.working.begin(), level.working.end());
+		if (last && !g_stopAtFirst)
 		{
-			Level& top = g_levels.back();
-			if (top.follow < top.working.size())
-			{
-				if (g_levels.size() == g_route.size())
-				{
-					std::string found = "Route found, gaps:";
-					for (int gap : g_chosen) found += " " + std::to_string(gap);
-					found += " " + std::to_string(top.working.front()) + ". See the CSV for every timing.";
-					Finish(found);
-					return;
-				}
-				g_chosen.push_back(top.working[top.follow++]);
-				g_levels.push_back(Level());
-				StartTrial();
-				return;
-			}
-			g_levels.pop_back();
-			if (!g_chosen.empty()) g_chosen.pop_back();
+			for (int wait : level.working) RouteFound(wait);
 		}
-		Finish("No working route found. Try a larger max wait or check the CSV.");
+		Backtrack();
 	}
 
 	void Start()
@@ -297,14 +456,16 @@ namespace
 		}
 		if (!LoadRoute()) return;
 
-		const std::wstring path = Folder() + L"results_" + std::to_wstring(std::time(nullptr)) + L".csv";
-		g_csv.open(path);
-		if (!g_csv)
+		const std::wstring stamp = std::to_wstring(std::time(nullptr)) + L".csv";
+		g_csv.open(Folder() + L"results_" + stamp);
+		g_routesCsv.open(Folder() + L"routes_" + stamp);
+		if (!g_csv || !g_routesCsv)
 		{
 			g_status = "Could not write the results file.";
 			return;
 		}
 		g_csv << "earlier_gaps,step,input,gap,press_frame,result,reason,action,hit_frame\n";
+		g_routesCsv << "wait_before_each_step\n";
 
 		if (!tas.SaveBaseSnapshot())
 		{
@@ -314,6 +475,8 @@ namespace
 		g_levels.assign(1, Level());
 		g_chosen.clear();
 		g_trials = 0;
+		g_routes = 0;
+		g_checkpoint = 0;
 		g_phase = Phase::WaitingForBase;
 		g_status = "Saving the start position...";
 	}
@@ -329,15 +492,47 @@ void ComboHunt::Update()
 {
 	if (g_phase == Phase::Idle) return;
 	TasManager& tas = TasManager::Instance();
-	if (tas.IsPlaybackRunning()) return;
+	if (tas.IsPlaybackRunning())
+	{
+		// A verdict that cannot change any more ends the try early.
+		if (g_phase == Phase::Probing)
+		{
+			// Stop as soon as the movement has started.
+			const std::string& expect = g_route[g_levels.size() - 1].expect;
+			for (size_t f = g_checkpoint + 1; !expect.empty() && f < g_samples.size(); ++f)
+			{
+				if (g_samples[f].valid && g_samples[f].action.find(expect) != std::string::npos)
+				{
+					tas.StopPlayback();
+					break;
+				}
+			}
+		}
+		if (g_phase == Phase::Running)
+		{
+			const size_t current = g_levels.size() - 1;
+			std::string reason, action;
+			int hitFrame = -1;
+			if (Judge(g_route[current], current == 0, &reason, &action, &hitFrame) || reason == "combo dropped")
+				tas.StopPlayback();
+		}
+		return;
+	}
 
 	if (g_phase == Phase::WaitingForBase)
 	{
-		if (tas.HasBaseSnapshot()) StartTrial();
-		else Finish("The start position could not be saved.");
+		if (!tas.HasBaseSnapshot()) Finish("The start position could not be saved.");
+		else EnterLevel();
 		return;
 	}
-	Advance();
+	if (g_phase == Phase::Positioning)
+	{
+		if (!tas.SaveCheckpoint()) Finish("Stopped: could not save the step's savestate.");
+		else StartTrial();
+		return;
+	}
+	if (g_phase == Phase::Probing) FinishProbe();
+	else Advance();
 }
 
 void ComboHunt::Cancel()
@@ -354,6 +549,7 @@ void ComboHunt::DrawSection()
 	{
 		ImGui::SliderInt("Max wait (frames)", &g_maxGap, 5, 120);
 		ImGui::Checkbox("P2 holds crouch", &g_crouching);
+		ImGui::Checkbox("Stop at first full route", &g_stopAtFirst);
 		if (ImGui::Button("Start hunt")) Start();
 	}
 	else
@@ -363,6 +559,7 @@ void ComboHunt::DrawSection()
 			TasManager::Instance().StopPlayback();
 			Cancel();
 		}
+		ImGui::Text("Full routes found: %d", g_routes);
 		ImGui::Text("Step %d of %d, wait %d, %d tries so far",
 			static_cast<int>(g_levels.size()), static_cast<int>(g_route.size()),
 			g_levels.empty() ? 0 : g_levels.back().gap, g_trials);
