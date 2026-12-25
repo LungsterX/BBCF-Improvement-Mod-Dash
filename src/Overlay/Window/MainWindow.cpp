@@ -324,6 +324,8 @@ void MainWindow::DrawNavHotkeyHints() const
 		ImGui::PopStyleColor();
 		ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 4.0f * LabUi::Em());
 	}
+	// The last pull-up moves the cursor: submit an item so ImGui accepts it (small menu size).
+	ImGui::Dummy(ImVec2(0.0f, 0.0f));
 }
 
 void MainWindow::DrawFooter()
