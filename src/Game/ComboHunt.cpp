@@ -9,7 +9,6 @@
 #include <imgui.h>
 
 #include <Windows.h>
-#include <algorithm>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
@@ -45,7 +44,6 @@ namespace
 		int gap = 0;
 		std::vector<int> working;
 		size_t follow = 0;
-		bool latestFirst = false;   // one-route mode: the working waits are followed latest first
 		bool probed = false;        // movement step: the earliest moment has been looked for
 		std::map<int, int> hits;    // hit frame -> first wait that gave it
 	};
@@ -420,6 +418,15 @@ namespace
 			*reason = "no data";
 			return false;
 		}
+		// The opponent left hitstun before this press: no press this late can continue the combo.
+		for (int f = g_checkpoint + 1; !firstStep && f <= g_pressFrame; ++f)
+		{
+			if (g_samples[f - 1].valid && g_samples[f].valid && g_samples[f - 1].hitstun > 0 && g_samples[f].hitstun <= 0)
+			{
+				*reason = "combo dropped";
+				return false;
+			}
+		}
 
 		int started = -1;
 		for (int f = g_pressFrame + 1; f < static_cast<int>(g_samples.size()); ++f)
@@ -550,7 +557,7 @@ namespace
 			const bool hasNext = g_levels.size() < g_route.size();
 
 			// Waits that were mapped first and are followed afterwards.
-			if (hasNext && (!g_stopAtFirst || top.latestFirst) && top.follow < top.working.size())
+			if (hasNext && !g_stopAtFirst && top.follow < top.working.size())
 			{
 				const int wait = top.working[top.follow++];
 				Descend(wait);
@@ -560,10 +567,8 @@ namespace
 			if (!g_chosen.empty()) g_chosen.pop_back();
 
 			// One-route mode: a step followed as soon as it worked carries on from its next wait.
-			// A movement step is not retried later: holding its direction while the next step
-			// waits covers that.
-			if (g_stopAtFirst && g_levels.size() > 1 && !g_levels.back().latestFirst &&
-				g_route[g_levels.size() - 1].mustHit && g_levels.back().gap < g_maxGap)
+			// Movement steps too: a later dash can connect when the earliest one does not.
+			if (g_stopAtFirst && g_levels.size() > 1 && g_levels.back().gap < g_maxGap)
 			{
 				++g_levels.back().gap;
 				EnterLevel();
@@ -675,11 +680,7 @@ namespace
 		}
 
 		const bool last = current + 1 == g_route.size();
-		// Before a movement step the latest timing is often the one that works, so map this
-		// step's window first and then follow it from the latest wait.
-		level.latestFirst = g_stopAtFirst && !last && !g_route[current + 1].mustHit;
-
-		if (works && !duplicate && g_stopAtFirst && !level.latestFirst)
+		if (works && !duplicate && g_stopAtFirst)
 		{
 			if (last)
 			{
@@ -693,15 +694,14 @@ namespace
 
 		// The first step has nothing before it, so waiting changes nothing.
 		const int lastGap = current == 0 ? 0 : g_maxGap;
-		const bool windowClosed = level.latestFirst && !works && !level.working.empty();
-		if (!windowClosed && level.gap < lastGap)
+		// Once the combo has dropped before the press, later waits are no use either.
+		if (reason != "combo dropped" && level.gap < lastGap)
 		{
 			++level.gap;
 			StartTrial();
 			return;
 		}
 
-		if (level.latestFirst) std::reverse(level.working.begin(), level.working.end());
 		if (last && !g_stopAtFirst)
 		{
 			for (int wait : level.working) RouteFound(wait);

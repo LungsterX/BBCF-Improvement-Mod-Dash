@@ -13,13 +13,16 @@ Results: `BBCF_IM\ComboHunt\results_<time>.csv`, one row per try.
 - `press_frame`: frame of the step's last input, counted from the saved start position; the first frame is 1, as for `hit_frame`.
 - `earlier_gaps`: the gaps used for the steps before.
 
-With "Stop at first full route" ticked, the search moves on at the first gap that works. Unticked,
-for each step every gap is tried. The search then follows the first working gap, and goes back to
-the next one if a later step has none. With "Stop at first full route" unticked it follows every
-working gap, up to the max wait. Full routes are listed in `routes_<time>.csv`.
+With "Stop at first full route" ticked, each step is followed as soon as it works, earliest wait
+first. If the later steps find nothing, it goes on from that step's next wait. This includes movement
+steps, so later dashes are tried too. Unticked, every wait of each step is tried and every working
+one is followed; full routes are listed in `routes_<time>.csv`.
 
-In that mode a movement step (dash) is first probed by repeating its input, to find the earliest frame
-it can happen, and the step before it is followed from its latest working gap.
+A step's waits end early once the opponent leaves hitstun before the press ("combo dropped"): a later
+press cannot continue the combo.
+
+With the box ticked, a movement step (dash) is first probed by repeating its input, to find the
+earliest frame it can happen; testing starts just before that.
 
 "Skip duplicate timings": waits of a step that hit on the same frame are treated as one situation,
 so later steps are searched once for them. This is an assumption; untick it to search each.
