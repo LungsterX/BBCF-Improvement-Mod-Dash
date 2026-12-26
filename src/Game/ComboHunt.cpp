@@ -5,6 +5,7 @@
 #include "Game/ComboCopy.h"
 #include "Game/ComboRhythm.h"
 #include "Game/TasManager.h"
+#include "Hooks/hooks_bbcf.h"
 
 #include <imgui.h>
 
@@ -28,6 +29,7 @@ namespace
 		std::string filler;   // direction held while waiting before this step
 		bool mustHit = true;  // false: a movement step such as a dash
 		std::string expect;   // optional: part of the move's internal name
+		bool dashAttack = false;   // the dash flag is forced on this attack's own frame
 	};
 
 	struct Sample
@@ -166,12 +168,16 @@ namespace
 			std::getline(fields, type, '|');
 			std::getline(fields, step.expect, '|');
 
-			// Dashes are pressed with the Dash Button (see DashMacroApply), not as motions, so
-			// no direction inputs can run into the moves around them.
+			// Dashes are forced through the Dash Button bit (see DashMacroApply), not pressed as
+			// motions: the bit alone is a forward dash, "spap" a backdash.
+			std::string dash;
 			if (type == "move")
 			{
-				if (step.input == "Dash" || step.input == "656" || step.input == "66") step.input = "5ap";
-				else if (step.input == "BackDash" || step.input == "454" || step.input == "44") step.input = "4ap";
+				if (step.input == "Dash" || step.input == "656" || step.input == "66")
+					dash = DashButtonOnSpecial(0) ? "sp" : "ap";
+				else if (step.input == "BackDash" || step.input == "454" || step.input == "44")
+					dash = "spap";
+				if (!dash.empty()) step.input = "5" + dash;
 			}
 
 			std::vector<uint16_t> parsed;
@@ -182,6 +188,19 @@ namespace
 				return false;
 			}
 			step.mustHit = type == "hit";
+			// An attack after a dash takes the dash with it, on its own frame.
+			if (step.mustHit && !g_route.empty() && !g_route.back().mustHit)
+			{
+				const std::string& previous = g_route.back().input;
+				const size_t button = previous.find_first_of("as");
+				if (button != std::string::npos)
+				{
+					step.input += previous.substr(button);
+					step.filler = g_route.back().filler;
+					step.dashAttack = true;
+					g_route.pop_back();
+				}
+			}
 			g_route.push_back(step);
 		}
 		if (g_route.empty())
@@ -450,6 +469,9 @@ namespace
 			for (size_t i = 0; i < index && i < g_names.size(); ++i)
 				earlier = earlier || (g_route[i].input != step.input && g_names[i] == s.action);
 			if (earlier) continue;
+			// The dash (or walk) under a dash attack is not the attack.
+			if (step.dashAttack && (s.action.find("Dash") != std::string::npos || s.action.find("Walk") != std::string::npos))
+				continue;
 			if (!step.expect.empty() && s.action.find(step.expect) == std::string::npos) continue;
 			started = f;
 			*action = s.action;
@@ -495,7 +517,7 @@ namespace
 			press += g_firstRoute[i] + InputFrames(i);
 			std::vector<uint16_t> parsed;
 			TasManager::TryParseCommand(g_route[i].input, &parsed);
-			const int buttons = parsed.back() & 0x1F0;
+			const int buttons = parsed.back() & 0x3F0;
 			int routeHit = -1;
 			for (const auto& w : g_windows[i])
 				if (w.first == press - 1) routeHit = w.second;

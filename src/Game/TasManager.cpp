@@ -43,6 +43,7 @@ constexpr const char* kTasMovieHeaderV2 = "BBCF_TAS_MOVIE_V2";
 
 // Matching the packed values used by hooks_battle_input.h (taunt = 256).
 constexpr uint16_t kInputButtonTaunt = 256;
+constexpr uint16_t kInputButtonSpecial = 512;
 
 uint16_t ButtonValue(char button) {
     switch (button) {
@@ -87,6 +88,12 @@ bool ParseHumanInput(const std::string& text, uint16_t* result) {
             if (value & kInputButtonTaunt) return false;
             implyNeutralDirection();
             value = static_cast<uint16_t>(value + kInputButtonTaunt);
+            i += 2;
+        } else if (ch == 'S' && i + 1 < text.size() &&
+                   static_cast<char>(std::toupper(static_cast<unsigned char>(text[i + 1]))) == 'P') {
+            if (value & kInputButtonSpecial) return false;
+            implyNeutralDirection();
+            value = static_cast<uint16_t>(value + kInputButtonSpecial);
             i += 2;
         } else if (ch == 'A' || ch == 'B' || ch == 'C' || ch == 'D') {
             if (value & ButtonValue(ch)) return false;
@@ -1599,6 +1606,14 @@ bool TasManager::TryParseCommand(const std::string& text, std::vector<uint16_t>*
             startImpliedNeutralFrame();
             pendingButtons = static_cast<uint16_t>(pendingButtons + kInputButtonTaunt);
             i += 2;
+        } else if (ch == 'S' && i + 1 < text.size() &&
+                   static_cast<char>(std::toupper(static_cast<unsigned char>(text[i + 1]))) == 'P') {
+            if (pendingButtons & kInputButtonSpecial) {
+                return false;
+            }
+            startImpliedNeutralFrame();
+            pendingButtons = static_cast<uint16_t>(pendingButtons + kInputButtonSpecial);
+            i += 2;
         } else if (ch == 'A' || ch == 'B' || ch == 'C' || ch == 'D') {
             startImpliedNeutralFrame();
             pendingButtons = static_cast<uint16_t>(pendingButtons + ButtonValue(ch));
@@ -1652,6 +1667,7 @@ std::string TasManager::FormatInput(uint16_t packed) {
     if (packed & 64) result += 'C';
     if (packed & 128) result += 'D';
     if (packed & kInputButtonTaunt) result += "ap";
+    if (packed & kInputButtonSpecial) result += "sp";
     return result;
 }
 

@@ -9871,6 +9871,11 @@ static int DashMacroControlType(int playerIndex)  // 0 Technical, 1 Stylish, -1 
 	return (value == 0 || value == 1) ? value : -1;
 }
 
+bool DashButtonOnSpecial(int playerIndex)
+{
+	return DashMacroControlType(playerIndex) == 0;
+}
+
 // Dash Macro on Taunt (or SP) ---------------------------------------------------
 // Runs inside the game's input parser (static 0x005CBFA0), right after it has
 // rebuilt this character's input flags. The dash is produced by setting the same
@@ -9896,8 +9901,7 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	else
 		return;
 
-	// A running combo hunt dashes P1 with the Dash Button whatever the setting says. Its inputs
-	// carry the press on the Taunt bit, for both control types.
+	// A running combo hunt dashes P1 with the Dash Button whatever the setting says.
 	const bool comboHunt = playerIndex == 0 && ComboHunt::IsRunning();
 	if (!comboHunt && !DashMacroSync::IsActiveFor(playerIndex))
 		return;
@@ -9933,7 +9937,7 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	// The game keeps one held-frames counter per button from 0x1E738, four bytes apart, in the same
 	// order as the packed input word (A, B, C, D, Taunt 0x100, SP 0x200), so SP follows Taunt's.
 	const int controlType = DashMacroControlType(playerIndex);
-	const bool carrierIsSpecial = !comboHunt && controlType == 0;
+	const bool carrierIsSpecial = controlType == 0;
 	const int carrierHeldOffset = carrierIsSpecial ? kSpecialHeldFrames : kTauntHeldFrames;
 
 	{
@@ -9968,9 +9972,20 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	int held = *reinterpret_cast<int*>(character + carrierHeldOffset);
 	const bool facingLeft = *reinterpret_cast<int*>(character + 0x2260) != 0;
 	const int direction = *inputObject & 0xF;
-	const bool holdingBack = facingLeft
+	bool holdingBack = facingLeft
 		? (direction == 3 || direction == 6 || direction == 9)
 		: (direction == 1 || direction == 4 || direction == 7);
+
+	// A combo hunt forces the dash on the frame its input carries the Dash Button bit, whatever
+	// direction is held (so a crouching attack can dash on its own frame): the bit alone is a
+	// forward dash, SP and Taunt together a backdash. The down-direction lock-outs do not apply.
+	if (comboHunt)
+	{
+		const uint16_t carrierBit = carrierIsSpecial ? 0x200 : 0x100;
+		const uint16_t otherBit = carrierIsSpecial ? 0x100 : 0x200;
+		held = (*inputObject & carrierBit) != 0 ? 1 : 0;
+		holdingBack = held == 1 && (*inputObject & otherBit) != 0;
+	}
 
 	// Down-back on the ground never gives a backdash. A press made on the ground on down-back,
 	// and keeping it held afterwards (e.g. 1 + Dash, then 4 + Dash held), does nothing: the
@@ -9982,7 +9997,7 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	constexpr int kPositionY = 0x26C;          // above 0 while airborne
 	const bool airborne = *reinterpret_cast<int*>(character + kPositionY) > 0;
 	const bool downBack = facingLeft ? direction == 3 : direction == 1;
-	if (held >= 1 && held <= 3 && downBack && !airborne)
+	if (!comboHunt && held >= 1 && held <= 3 && downBack && !airborne)
 	{
 		held = kDownBackLockoutFrames;
 		*reinterpret_cast<int*>(character + carrierHeldOffset) = held;
@@ -10011,7 +10026,7 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 		&& *reinterpret_cast<int*>(character + kOverdriveTimeLeft) > 0;
 
 	// Nine: Taunt plus up or down during a dash asks only for the 88 / 22 second dash.
-	const bool nineVerticalDash = isNine && (direction == 8 || direction == 2)
+	const bool nineVerticalDash = !comboHunt && isNine && (direction == 8 || direction == 2)
 		&& strstr(action, "Dash") != nullptr;
 
 	// Dash Button 1.1: a press made while holding a downward direction (1, 2 or 3) does not dash, on the ground
@@ -10022,7 +10037,7 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	// is stopped here, nothing is left raised to turn into a ground dash when landing.
 	// Nine's second dash (Dash + 2 during a dash) is a different input and stays as it was. The version is
 	// fixed per match (DashMacroSync::GetActiveVersion), so 1.0 plays exactly as before.
-	if (held == 1 && direction >= 1 && direction <= 3 && !nineVerticalDash
+	if (!comboHunt && held == 1 && direction >= 1 && direction <= 3 && !nineVerticalDash
 		&& DashMacroRules::DownPressLocked(DashMacroSync::GetActiveVersion()))
 	{
 		held = kDownBackLockoutFrames;
@@ -10047,12 +10062,12 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 		// Table 0 is read if the character faces right when the move starts, table 1 if it faces
 		// left. It can turn around in between (after crossing over in the air), so from 1.2 each
 		// table gets its own answer for the direction physically held.
-		const bool backHere = !DashMacroRules::PerFacingDirection(rules) ? holdingBack
+		const bool backHere = comboHunt || !DashMacroRules::PerFacingDirection(rules) ? holdingBack
 			: side == 0 ? (direction == 1 || direction == 4 || direction == 7)
 			: (direction == 3 || direction == 6 || direction == 9);
 		// Only the Taunt carrier takes the real taunt away. With SP as the carrier the Taunt
 		// button is left completely alone.
-		if (!carrierIsSpecial)
+		if (!carrierIsSpecial || comboHunt)
 			flags[kFlagTaunt] = 0;
 
 		// Nine's second dash backward is a backdash too.

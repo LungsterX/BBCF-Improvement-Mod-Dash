@@ -2,6 +2,9 @@
 
 bool placeHooks_bbcf();
 
+// The Dash Button is on SP for this side (Technical), otherwise on Taunt.
+bool DashButtonOnSpecial(int playerIndex);
+
 void RankedProbeTickFrameState();
 void RankedProbeNoteLobbyCaller();
 void RankedProbeNoteBuilder();

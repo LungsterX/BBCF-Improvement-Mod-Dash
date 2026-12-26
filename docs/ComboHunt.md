@@ -7,11 +7,13 @@ Finds the timing of each step of a combo in training mode.
 
 The default route is Jin's `6B > 214C, dash, 3C`. Edit `BBCF_IM\ComboHunt\route.txt` to change it.
 
-Dashes use the Dash Button, not motion inputs. A `move` step written `Dash`, `656` or `66` is one
-press of Dash with neutral held (`5ap` in the CSV); `BackDash`, `454` or `44` is Dash with back.
-While a hunt runs, P1's Taunt bit is the Dash Button for both control types, with or without the
-"Add Dash Button" setting. To do the combo yourself, turn the setting on. Rhythm practice shows the
-press in the AP lane, also for Technical characters, whose Dash Button is SP.
+Dashes are not pressed as motions. A `move` step written `Dash`, `656` or `66` (backdash:
+`BackDash`, `454`, `44`) followed by a `hit` step becomes one input: the attack with the dash flag
+forced on its own frame, such as `3Csp` (Technical) or `3Cap` (Stylish), `spap` for a backdash. The
+dash step's held direction is used while waiting. The down-direction rules of the Dash Button do
+not apply to the hunt, so by hand a crouching dash attack needs Dash pressed before going down.
+While a hunt runs, P1 has the Dash Button with or without the "Add Dash Button" setting. To do the
+combo yourself, turn the setting on. `sp` can be typed in TAS commands, like `ap`.
 
 Results: `BBCF_IM\ComboHunt\results_<time>.csv`, one row per try.
 
