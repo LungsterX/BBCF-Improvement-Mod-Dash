@@ -34,7 +34,7 @@ setting, earlier moves and build are not played again. Counter hit is not detect
 results after changing it.
 
 When the search ends with a route, every wait of each of its moves is tried once more and written to
-`chart.txt`. "Rhythm practice" (TAS combo editor, with TAS mode off) plays that chart. Each window
+`chart.txt`. "Rhythm practice" (in the Combo hunt panel; it leaves TAS mode) plays that chart. Each window
 is only known to make that move work; it does not promise the rest of the route.
 
 Not done yet: parallel hidden copies.
