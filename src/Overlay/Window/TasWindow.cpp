@@ -208,6 +208,14 @@ void TasWindow::LeavePlaybackMode() {
 }
 
 void TasWindow::Update() {
+    // Before the early returns below: this window is not drawn while TAS mode is off.
+    ComboRhythm::DrawWindow();
+    if (ComboRhythm::TakeStartRequest()) {
+        Close();
+        TasManager::Instance().Exit();
+        return;
+    }
+
     if (m_mode == Mode::Playback) {
         // Nothing here is tied to a match: no TAS mode to keep alive, no playback to watch,
         // no hotkeys that would move a movie that is not loaded. Closing the window leaves
@@ -346,7 +354,6 @@ void TasWindow::Draw() {
     if (!manager.IsActive()) {
         m_recordingPlayer = -1;
         DrawInactiveState(manager);
-        ComboRhythm::Draw();
         return;
     }
 

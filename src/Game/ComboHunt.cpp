@@ -823,6 +823,7 @@ void ComboHunt::DrawSection()
 		ImGui::Checkbox("Reuse saved results", &g_reuse);
 		if (ImGui::Button("Clear saved results")) ClearSaved();
 		if (ImGui::Button("Start hunt")) Start();
+		ComboRhythm::DrawButton();
 	}
 	else
 	{

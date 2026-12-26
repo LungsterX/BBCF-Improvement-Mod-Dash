@@ -42,6 +42,7 @@ namespace
 	uint16_t g_previous = 0;
 	uint16_t g_raw = 0;
 	std::string g_message;
+	bool g_startRequest = false;
 
 	const ImU32 kGreen = IM_COL32(60, 210, 90, 255);
 	const ImU32 kYellow = IM_COL32(235, 200, 50, 255);
@@ -152,13 +153,25 @@ void ComboRhythm::OnGameFrame()
 	}
 }
 
-void ComboRhythm::Draw()
+void ComboRhythm::DrawButton()
 {
-	if (ImGui::Button(g_on ? "Close rhythm practice" : "Rhythm practice"))
+	if (ImGui::Button(g_on ? "Close rhythm practice" : "Rhythm practice (leaves TAS mode)"))
 	{
 		g_on = !g_on && Load();
+		g_startRequest = g_on;
 	}
 	if (!g_message.empty()) ImGui::TextWrapped("%s", g_message.c_str());
+}
+
+bool ComboRhythm::TakeStartRequest()
+{
+	const bool requested = g_startRequest;
+	g_startRequest = false;
+	return requested;
+}
+
+void ComboRhythm::DrawWindow()
+{
 	if (!g_on) return;
 
 	ImGui::SetNextWindowSize(ImVec2(360.0f, 520.0f), ImGuiCond_FirstUseEver);
