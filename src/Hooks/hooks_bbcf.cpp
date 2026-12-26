@@ -9896,7 +9896,10 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	else
 		return;
 
-	if (!DashMacroSync::IsActiveFor(playerIndex))
+	// A running combo hunt dashes P1 with the Dash Button whatever the setting says. Its inputs
+	// carry the press on the Taunt bit, for both control types.
+	const bool comboHunt = playerIndex == 0 && ComboHunt::IsRunning();
+	if (!comboHunt && !DashMacroSync::IsActiveFor(playerIndex))
 		return;
 
 	constexpr int kFlagTables = 0x1E79C;      // two tables, one per side
@@ -9930,7 +9933,7 @@ static void __cdecl DashMacroApply(char* character, const uint16_t* inputObject)
 	// The game keeps one held-frames counter per button from 0x1E738, four bytes apart, in the same
 	// order as the packed input word (A, B, C, D, Taunt 0x100, SP 0x200), so SP follows Taunt's.
 	const int controlType = DashMacroControlType(playerIndex);
-	const bool carrierIsSpecial = controlType == 0;
+	const bool carrierIsSpecial = !comboHunt && controlType == 0;
 	const int carrierHeldOffset = carrierIsSpecial ? kSpecialHeldFrames : kTauntHeldFrames;
 
 	{

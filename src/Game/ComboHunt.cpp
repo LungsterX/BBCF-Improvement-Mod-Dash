@@ -133,7 +133,7 @@ namespace
 			out << "# input|held while waiting|hit or move|part of the move name (optional)\n"
 				<< "6B|5|hit|\n"
 				<< "214C|5|hit|\n"
-				<< "656|5|move|Dash\n"
+				<< "Dash|5|move|Dash\n"
 				<< "3C|6|hit|\n";
 		}
 
@@ -163,6 +163,14 @@ namespace
 			std::getline(fields, step.filler, '|');
 			std::getline(fields, type, '|');
 			std::getline(fields, step.expect, '|');
+
+			// Dashes are pressed with the Dash Button (see DashMacroApply), not as motions, so
+			// no direction inputs can run into the moves around them.
+			if (type == "move")
+			{
+				if (step.input == "Dash" || step.input == "656" || step.input == "66") step.input = "5ap";
+				else if (step.input == "BackDash" || step.input == "454" || step.input == "44") step.input = "4ap";
+			}
 
 			std::vector<uint16_t> parsed;
 			if (step.filler.size() != 1 || step.filler[0] < '1' || step.filler[0] > '9' ||
