@@ -45,6 +45,7 @@ namespace
 		std::vector<int> working;
 		size_t follow = 0;
 		bool probed = false;        // movement step: the earliest moment has been looked for
+		int lastHit = -1;           // frame the latest earlier step hit on
 		std::map<int, int> hits;    // hit frame -> first wait that gave it
 	};
 
@@ -76,6 +77,7 @@ namespace
 	std::ofstream g_routesCsv;
 	bool g_turbo = false;
 	bool g_turboFailed = false;
+	bool g_inCopy = false;          // "Start hunt" runs the route in a second copy of the game
 	bool g_skipDuplicates = true;
 	std::vector<std::string> g_names;   // the move each step produced the last time it worked
 
@@ -548,11 +550,19 @@ namespace
 		++g_routes;
 	}
 
-	// Goes on to the next step with `wait` chosen for the current one.
-	void Descend(int wait)
+	// Goes on to the next step with `wait` chosen for the current one, which hit on `hitFrame`.
+	void Descend(int wait, int hitFrame = -1)
 	{
+		Level next;
+		next.lastHit = hitFrame >= 0 ? hitFrame : g_levels.back().lastHit;
 		g_chosen.push_back(wait);
-		g_levels.push_back(Level());
+		// One-route mode starts pressing on the frame the earlier hit lands, not before.
+		if (g_stopAtFirst && next.lastHit >= 0)
+		{
+			const int first = next.lastHit - ChosenFrames() - InputFrames(g_levels.size()) + 1;
+			next.gap = first < 0 ? 0 : (first > g_maxGap ? g_maxGap : first);
+		}
+		g_levels.push_back(next);
 		EnterLevel();
 	}
 
@@ -631,7 +641,8 @@ namespace
 		TasManager::TryParseCommand(step.input, &parsed);
 		// A few frames early, so the exact first wait is still found by testing.
 		const int wait = first - ChosenFrames() - static_cast<int>(parsed.size()) - 3;
-		level.gap = wait < 0 ? 0 : (wait > g_maxGap ? g_maxGap : wait);
+		const int earliest = wait < 0 ? 0 : (wait > g_maxGap ? g_maxGap : wait);
+		if (earliest > level.gap) level.gap = earliest;
 		StartTrial();
 	}
 
@@ -696,7 +707,7 @@ namespace
 				SearchDone("Route found.");
 				return;
 			}
-			Descend(level.gap);
+			Descend(level.gap, hitFrame);
 			return;
 		}
 
@@ -853,6 +864,19 @@ void ComboHunt::StartCheck(bool crouching)
 	if (g_phase == Phase::Idle) EndCheck();
 }
 
+void ComboHunt::StartWith(const HuntSettings& settings)
+{
+	if (g_phase != Phase::Idle) return;
+	g_maxGap = settings.maxGap;
+	g_crouching = settings.crouching;
+	g_stopAtFirst = settings.stopAtFirst;
+	g_skipDuplicates = settings.skipDuplicates;
+	g_turbo = settings.turbo;
+	g_reuse = settings.reuse;
+	g_turboFailed = false;
+	Start();
+}
+
 bool ComboHunt::IsRunning()
 {
 	return g_phase != Phase::Idle;
@@ -893,7 +917,12 @@ void ComboHunt::DrawSection()
 		if (ImGui::Checkbox("Turbo (experimental)", &g_turbo)) g_turboFailed = false;
 		ImGui::Checkbox("Reuse saved results", &g_reuse);
 		if (ImGui::Button("Clear saved results")) ClearSaved();
-		if (ImGui::Button("Start hunt")) Start();
+		if (!ComboCopy::IsCopy()) ImGui::Checkbox("Hunt in a second copy", &g_inCopy);
+		if (ImGui::Button("Start hunt"))
+		{
+			if (g_inCopy) ComboCopy::StartHunt({ g_maxGap, g_crouching, g_stopAtFirst, g_skipDuplicates, g_turbo, g_reuse });
+			else Start();
+		}
 		ComboRhythm::DrawButton();
 		ComboCopy::Draw(g_crouching);
 	}

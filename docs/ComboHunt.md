@@ -24,6 +24,9 @@ first. If the later steps find nothing, it goes on from that step's next wait. T
 steps, so later dashes are tried too. Unticked, every wait of each step is tried and every working
 one is followed; full routes are listed in `routes_<time>.csv`.
 
+Also with the box ticked, a step after a hit is first pressed on the frame that hit lands. Earlier
+presses are not tried.
+
 A step's waits end early once the opponent leaves hitstun before the press ("combo dropped"): a later
 press cannot continue the combo.
 
@@ -59,5 +62,9 @@ The panel says whether the two `check_chart.txt` files are identical. The copy's
 
 Only positions, characters, stage, counter hit and the dummy's crouch are carried over. Health,
 Heat and character-specific state (Litchi's staff) are training defaults.
+
+"Hunt in a second copy" makes "Start hunt" run your `route.txt`, with your settings, in one visible
+copy. Its results, routes and chart are in `BBCF_IM\ComboHunt\copy\`. "Close second copy" (shown
+while it runs) ends it; rows already written stay. It also ends when this game closes.
 
 Not done yet: hidden copies, and sharing a hunt's work between them.

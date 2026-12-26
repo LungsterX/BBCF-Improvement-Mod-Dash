@@ -30,6 +30,8 @@ namespace
 	{
 		int p1Char = -1, p2Char = -1, stage = -1, counterHit = 0, crouch = 0;
 		int p1x = 0, p1y = 0, p2x = 0, p2y = 0;
+		// 0 = the check route; 1 = the user's route with the settings below.
+		int hunt = 0, maxGap = 40, stopAtFirst = 1, skipDuplicates = 1, turbo = 0, reuse = 0;
 	};
 
 	std::wstring File(const wchar_t* name)
@@ -77,7 +79,8 @@ namespace
 		g_copy = nullptr;
 	}
 
-	void StartCopy(bool crouching)
+	// `hunt` null: the check route.
+	void StartCopy(bool crouching, const ComboHunt::HuntSettings* hunt)
 	{
 		CharData* p1 = g_interfaces.player1.GetData();
 		CharData* p2 = g_interfaces.player2.GetData();
@@ -99,12 +102,26 @@ namespace
 			std::ofstream out(File(L"copy_job.txt"), std::ios::trunc);
 			out << p1->charIndex << ' ' << p2->charIndex << ' ' << Automation::CurrentStage() << ' '
 				<< GetCounterHit() << ' ' << (crouching ? 1 : 0) << ' '
-				<< p1->position_x << ' ' << p1->position_y << ' ' << p2->position_x << ' ' << p2->position_y << '\n';
+				<< p1->position_x << ' ' << p1->position_y << ' ' << p2->position_x << ' ' << p2->position_y;
+			if (hunt)
+				out << " 1 " << hunt->maxGap << ' ' << hunt->stopAtFirst << ' ' << hunt->skipDuplicates << ' '
+					<< hunt->turbo << ' ' << hunt->reuse;
+			else
+				out << " 0 40 1 1 0 0";
+			out << '\n';
 			if (!out)
 			{
 				g_message = "Could not write copy_job.txt.";
 				return;
 			}
+		}
+
+		if (hunt)
+		{
+			// The copy reads its route from its own folder. Without one here it writes the default.
+			CreateDirectoryW(File(L"copy").c_str(), nullptr);
+			if (!CopyFileW(File(L"route.txt").c_str(), File(L"copy\\route.txt").c_str(), FALSE))
+				DeleteFileW(File(L"copy\\route.txt").c_str());
 		}
 
 		// The copy inherits this environment (as BotFarm's workers do).
@@ -168,6 +185,11 @@ namespace
 	}
 }
 
+void ComboCopy::StartHunt(const ComboHunt::HuntSettings& settings)
+{
+	StartCopy(settings.crouching, &settings);
+}
+
 bool ComboCopy::IsCopy()
 {
 	static const bool copy = GetEnvironmentVariableW(L"BBCF_IM_COMBO_COPY", nullptr, 0) > 0;
@@ -201,7 +223,8 @@ void ComboCopy::OnFrame()
 		if (g_frames < 90) return;
 		std::istringstream in(ReadAll(File(L"copy_job.txt")));
 		if (!(in >> g_job.p1Char >> g_job.p2Char >> g_job.stage >> g_job.counterHit >> g_job.crouch
-			>> g_job.p1x >> g_job.p1y >> g_job.p2x >> g_job.p2y))
+			>> g_job.p1x >> g_job.p1y >> g_job.p2x >> g_job.p2y
+			>> g_job.hunt >> g_job.maxGap >> g_job.stopAtFirst >> g_job.skipDuplicates >> g_job.turbo >> g_job.reuse))
 		{
 			Next(Stage::Done, "Failed: could not read copy_job.txt.");
 			return;
@@ -267,9 +290,13 @@ void ComboCopy::OnFrame()
 	}
 	case Stage::Start:
 		if (g_frames < 30) return;
-		ComboHunt::StartCheck(g_job.crouch != 0);
+		if (g_job.hunt)
+			ComboHunt::StartWith({ g_job.maxGap, g_job.crouch != 0, g_job.stopAtFirst != 0,
+				g_job.skipDuplicates != 0, g_job.turbo != 0, g_job.reuse != 0 });
+		else
+			ComboHunt::StartCheck(g_job.crouch != 0);
 		if (!ComboHunt::IsRunning()) { Next(Stage::Done, "Failed: " + ComboHunt::GetStatus() + " " + g_placed); return; }
-		Next(Stage::Hunting, "Running the check route... " + g_placed);
+		Next(Stage::Hunting, (g_job.hunt ? "Hunting your route... " : "Running the check route... ") + g_placed);
 		return;
 	case Stage::Hunting:
 		if (ComboHunt::IsRunning()) return;
@@ -283,13 +310,13 @@ void ComboCopy::OnFrame()
 void ComboCopy::Draw(bool crouching)
 {
 	ImGui::Separator();
-	ImGui::TextWrapped("Second copy test (check route 5B > 5C > 3C)");
+	ImGui::TextWrapped("Second copy (check route: 5B > 5C > 3C)");
 	if (IsCopy())
 	{
 		ImGui::TextWrapped("This is the second copy.");
 		return;
 	}
-	if (ImGui::Button("Run check in a second copy")) StartCopy(crouching);
+	if (ImGui::Button("Run check in a second copy")) StartCopy(crouching, nullptr);
 	if (ImGui::Button("Run check in this game")) ComboHunt::StartCheck(crouching);
 	if (CopyRunning() && ImGui::Button("Close second copy")) CloseCopy();
 

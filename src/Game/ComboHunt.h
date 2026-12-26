@@ -17,6 +17,13 @@ namespace ComboHunt
 	int TurboBudgetMs();
 	// An extra tick did not advance the game frame: turbo is switched off.
 	void TurboFailed();
+	struct HuntSettings
+	{
+		int maxGap;
+		bool crouching, stopAtFirst, skipDuplicates, turbo, reuse;
+	};
+	// Starts a hunt of route.txt with these settings (the second copy).
+	void StartWith(const HuntSettings& settings);
 	// The fixed check route (5B > 5C > 3C) with fixed settings, to compare two games.
 	void StartCheck(bool crouching);
 	bool IsRunning();
