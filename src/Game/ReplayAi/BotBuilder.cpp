@@ -1,3 +1,4 @@
+#include "Game/ComboCopy.h"
 #include "BotBuilder.h"
 #include "BotList.h"
 #include "BotData.h"
@@ -2490,6 +2491,12 @@ bool FastFrames()
 
 void WorkerOnFrame()
 {
+	// The combo hunt's second copy is a worker only for its boot: it drives itself.
+	if (ComboCopy::IsCopy())
+	{
+		ComboCopy::OnFrame();
+		return;
+	}
 	// A hidden copy started by another copy's build (BotFarm): waits for the menus, joins the
 	// build, and ends its process when the build is over or the copy that started it is gone.
 	if (BotFarm::AttachWorker())

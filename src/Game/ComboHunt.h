@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 // Combo hunt tool (first version): searches the timing of each step of a route in training mode.
 // Built on the TAS editor's savestate and input playback; every trial starts from its base state.
 // Route and results live in BBCF_IM\ComboHunt\. See docs/ComboHunt.md.
@@ -15,6 +17,10 @@ namespace ComboHunt
 	int TurboBudgetMs();
 	// An extra tick did not advance the game frame: turbo is switched off.
 	void TurboFailed();
+	// The fixed check route (5B > 5C > 3C) with fixed settings, to compare two games.
+	void StartCheck(bool crouching);
+	bool IsRunning();
+	const std::string& GetStatus();
 	// Controls, drawn inside the TAS combo editor.
 	void DrawSection();
 }

@@ -37,4 +37,18 @@ When the search ends with a route, every wait of each of its moves is tried once
 `chart.txt`. "Rhythm practice" (in the Combo hunt panel; it leaves TAS mode) plays that chart. Each window
 is only known to make that move work; it does not promise the rest of the route.
 
-Not done yet: parallel hidden copies.
+## Second copy test (stage 1 of parallel copies, untested in game)
+
+In training, at the start position, open "Combo hunt":
+
+1. "Run check in a second copy": a visible copy of the game starts, goes to training with the same
+   characters, stage and counter hit setting, is placed at the same positions, and runs 5B > 5C > 3C.
+2. "Run check in this game": the same route and settings here.
+
+The panel says whether the two `check_chart.txt` files are identical. The copy's files are in
+`BBCF_IM\ComboHunt\copy\`, its log is `BBCF_IM\DEBUG_worker16.txt`.
+
+Only positions, characters, stage, counter hit and the dummy's crouch are carried over. Health,
+Heat and character-specific state (Litchi's staff) are training defaults.
+
+Not done yet: hidden copies, and sharing a hunt's work between them.

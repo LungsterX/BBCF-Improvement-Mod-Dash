@@ -2,6 +2,7 @@
 
 #include "Core/interfaces.h"
 #include "Core/utils.h"
+#include "Game/ComboCopy.h"
 #include "Game/ComboRhythm.h"
 #include "Game/TasManager.h"
 
@@ -92,12 +93,31 @@ namespace
 	std::vector<std::vector<std::pair<int, int>>> g_windows;   // per step: press frame, hit frame
 	std::string g_summary;
 
+	// The check run uses its own settings and chart; the user's settings come back after it.
+	bool g_check = false;
+	int g_keptMaxGap = 40;
+	bool g_keptCrouching = false, g_keptStopAtFirst = true, g_keptSkip = true, g_keptTurbo = false, g_keptReuse = false;
+
+	void EndCheck()
+	{
+		if (!g_check) return;
+		g_check = false;
+		g_maxGap = g_keptMaxGap;
+		g_crouching = g_keptCrouching;
+		g_stopAtFirst = g_keptStopAtFirst;
+		g_skipDuplicates = g_keptSkip;
+		g_turbo = g_keptTurbo;
+		g_reuse = g_keptReuse;
+	}
+
 	std::wstring Folder()
 	{
 		CreateDirectoryW(GamePathW(L"BBCF_IM").c_str(), nullptr);
 		const std::wstring folder = GamePathW(L"BBCF_IM\\ComboHunt");
 		CreateDirectoryW(folder.c_str(), nullptr);
-		return folder + L"\\";
+		if (!ComboCopy::IsCopy()) return folder + L"\\";
+		CreateDirectoryW((folder + L"\\copy").c_str(), nullptr);
+		return folder + L"\\copy\\";
 	}
 
 	std::string ActionName(const char (&raw)[32])
@@ -120,6 +140,17 @@ namespace
 		}
 
 		g_route.clear();
+		if (g_check)
+		{
+			for (const char* input : { "5B", "5C", "3C" })
+			{
+				Step step;
+				step.input = input;
+				step.filler = "5";
+				g_route.push_back(step);
+			}
+			return true;
+		}
 		std::ifstream in(path);
 		std::string line;
 		while (std::getline(in, line))
@@ -249,6 +280,7 @@ namespace
 		if (g_routesCsv.is_open()) g_routesCsv.close();
 		if (g_savedFile.is_open()) g_savedFile.close();
 		g_mapping = false;
+		EndCheck();
 	}
 
 	void Record(size_t frame)
@@ -439,7 +471,7 @@ namespace
 
 	void WriteChart()
 	{
-		std::ofstream out(Folder() + L"chart.txt");
+		std::ofstream out(Folder() + (g_check ? L"check_chart.txt" : L"chart.txt"));
 		int press = 0;
 		for (size_t i = 0; i < g_route.size(); ++i)
 		{
@@ -792,6 +824,37 @@ void ComboHunt::Update()
 	}
 }
 
+void ComboHunt::StartCheck(bool crouching)
+{
+	if (g_phase != Phase::Idle) return;
+	g_keptMaxGap = g_maxGap;
+	g_keptCrouching = g_crouching;
+	g_keptStopAtFirst = g_stopAtFirst;
+	g_keptSkip = g_skipDuplicates;
+	g_keptTurbo = g_turbo;
+	g_keptReuse = g_reuse;
+	g_check = true;
+	g_maxGap = 40;
+	g_crouching = crouching;
+	g_stopAtFirst = true;
+	g_skipDuplicates = true;
+	g_turbo = false;
+	g_reuse = false;
+	DeleteFileW((Folder() + L"check_chart.txt").c_str());
+	Start();
+	if (g_phase == Phase::Idle) EndCheck();
+}
+
+bool ComboHunt::IsRunning()
+{
+	return g_phase != Phase::Idle;
+}
+
+const std::string& ComboHunt::GetStatus()
+{
+	return g_status;
+}
+
 int ComboHunt::TurboBudgetMs()
 {
 	const bool playing = g_phase == Phase::Positioning || g_phase == Phase::Probing || g_phase == Phase::Running;
@@ -824,6 +887,7 @@ void ComboHunt::DrawSection()
 		if (ImGui::Button("Clear saved results")) ClearSaved();
 		if (ImGui::Button("Start hunt")) Start();
 		ComboRhythm::DrawButton();
+		ComboCopy::Draw(g_crouching);
 	}
 	else
 	{

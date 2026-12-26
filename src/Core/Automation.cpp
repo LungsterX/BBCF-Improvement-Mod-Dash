@@ -1199,6 +1199,30 @@ namespace
 	}
 }
 
+int CurrentStage()
+{
+	g_rebase = (uintptr_t)GetBbcfBaseAdress() - 0x400000;
+	return At<int32_t>(kEngine, 0x168C);
+}
+
+int StartTrainingMatch(int p1Char, int p2Char, int stage)
+{
+	g_rebase = (uintptr_t)GetBbcfBaseAdress() - 0x400000;
+	SharedState s = {};
+	s.gameMode = g_gameVals.pGameMode ? *g_gameVals.pGameMode : -1;
+	s.gameState = g_gameVals.pGameState ? *g_gameVals.pGameState : -1;
+	s.engineStep = At<int32_t>(kEngine, 0x2600);
+	if (g_tpState == Tp_Idle)
+	{
+		if (!RunningOffline(s))
+			return 0;
+		ModSideCharSelectEntry();
+	}
+	// Colours 0 and 1 (a mirror match needs two), default buttons, VS screen skipped, default pads.
+	const int32_t args[6] = { Tp_TrainingMatch, p1Char, p2Char | (1 << 8), stage, 1, -1 };
+	return Teleport(s, args);
+}
+
 void OnFrame()
 {
 #ifndef BBCF_DEV_TOOLS

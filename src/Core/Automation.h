@@ -20,6 +20,12 @@ namespace Automation
 	// Byte-checked game patches, applied once at hook time. Nothing is patched when off.
 	void InstallGamePatches();
 
+	// Combo hunt's second copy, any build: from a running offline scene, straight into a training
+	// match. Call once per frame until it returns non-zero (1 requested, < 0 failed).
+	int StartTrainingMatch(int p1Char, int p2Char, int stage);
+	// The stage of the match being played.
+	int CurrentStage();
+
 	// Once per rendered frame (D3D EndScene, main thread), before the overlay draws.
 	void OnFrame();
 

@@ -405,6 +405,7 @@
     <ClCompile Include="src\Overlay\Window\ReplayExtrasWindow.cpp" />
     <ClCompile Include="src\Game\ReplayRewind\ReplayRewind.cpp" />
     <ClCompile Include="src\Game\TasManager.cpp" />
+    <ClCompile Include="src\Game\ComboCopy.cpp" />
     <ClCompile Include="src\Game\ComboHunt.cpp" />
     <ClCompile Include="src\Game\ComboRhythm.cpp" />
     <ClCompile Include="src\Hooks\hooks_battle_input.cpp" />
@@ -793,6 +794,7 @@
     <ClInclude Include="src\Game\SnapshotApparatus\SnapshotApparatus.h" />
     <ClInclude Include="src\Game\SnapshotApparatus\SnapshotSlotPool.h" />
     <ClInclude Include="src\Game\TasManager.h" />
+    <ClInclude Include="src\Game\ComboCopy.h" />
     <ClInclude Include="src\Game\ComboHunt.h" />
     <ClInclude Include="src\Game\ComboRhythm.h" />
     <ClInclude Include="src\Game\ReplayTakeover\ReplayTakeoverFeatureFlags.h" />
