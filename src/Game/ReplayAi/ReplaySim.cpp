@@ -5,6 +5,7 @@
 #include "Game/FrameStallWatchdog.h"
 
 #include "Core/interfaces.h"
+#include "Game/ComboHunt.h"
 #include "Core/Settings.h"
 #include "Hooks/hooks_battle_input.h"
 #include "Core/logger.h"
@@ -438,6 +439,32 @@ namespace
 					const int p = g_gameVals.pMatchState ? *g_gameVals.pMatchState : -1;
 					QueryPerformanceCounter(&now);
 					if (p < 2 || p >= 7 || now.QuadPart - start.QuadPart >= limit)
+						break;
+				}
+			}
+			// Combo hunt turbo: more non-drawing ticks while a try is playing. The TAS editor
+			// feeds each one from the frame counter hook; a tick that leaves the counter alone
+			// would not be fed, so that ends turbo.
+			const int hunt = ComboHunt::TurboBudgetMs();
+			if (hunt > 0 && mode == GameMode_Training && phase == MatchState_Fight && g_gameVals.pFrameCount)
+			{
+				if (!g_qpf.QuadPart)
+					QueryPerformanceFrequency(&g_qpf);
+				LARGE_INTEGER start, now;
+				QueryPerformanceCounter(&start);
+				const LONGLONG limit = g_qpf.QuadPart * hunt / 1000;
+				for (int i = 0; i < 200 && ComboHunt::TurboBudgetMs() > 0; ++i)
+				{
+					const unsigned before = *g_gameVals.pFrameCount;
+					g_frameTick(scene, 0);
+					resetPool();
+					if (*g_gameVals.pFrameCount == before)
+					{
+						ComboHunt::TurboFailed();
+						break;
+					}
+					QueryPerformanceCounter(&now);
+					if (now.QuadPart - start.QuadPart >= limit)
 						break;
 				}
 			}

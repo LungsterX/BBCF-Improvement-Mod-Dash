@@ -8,6 +8,7 @@
 #include "Core/interfaces.h"
 #include "Core/utils.h"
 #include "Game/ComboHunt.h"
+#include "Game/ComboRhythm.h"
 #include "Game/TasManager.h"
 #include "Game/gamestates.h"
 #include "Overlay/imgui_utils.h"
@@ -345,6 +346,7 @@ void TasWindow::Draw() {
     if (!manager.IsActive()) {
         m_recordingPlayer = -1;
         DrawInactiveState(manager);
+        ComboRhythm::Draw();
         return;
     }
 

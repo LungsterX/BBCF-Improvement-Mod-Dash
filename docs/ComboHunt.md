@@ -21,6 +21,20 @@ working gap, up to the max wait. Full routes are listed in `routes_<time>.csv`.
 In that mode a movement step (dash) is first probed by repeating its input, to find the earliest frame
 it can happen, and the step before it is followed from its latest working gap.
 
+"Skip duplicate timings": waits of a step that hit on the same frame are treated as one situation,
+so later steps are searched once for them. This is an assumption; untick it to search each.
+
+"Turbo" runs extra game ticks while a try plays. Check that a turbo run gives the same rows as a
+normal one before trusting it.
+
 Tries start from a savestate taken after the chosen steps, and end as soon as they succeed.
 
-Not done yet: turbo speed, loadable combo file, rhythm screen.
+"Reuse saved results": tries already made with the same characters, positions, dummy stance, turbo
+setting, earlier moves and build are not played again. Counter hit is not detected: clear the saved
+results after changing it.
+
+When the search ends with a route, every wait of each of its moves is tried once more and written to
+`chart.txt`. "Rhythm practice" (TAS combo editor, with TAS mode off) plays that chart. Each window
+is only known to make that move work; it does not promise the rest of the route.
+
+Not done yet: parallel hidden copies.

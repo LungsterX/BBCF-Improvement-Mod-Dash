@@ -11,6 +11,10 @@ namespace ComboHunt
 	void Update();
 	// Drops a running hunt (TAS mode was left).
 	void Cancel();
+	// Milliseconds of extra game ticks wanted per displayed frame (turbo); 0 = none.
+	int TurboBudgetMs();
+	// An extra tick did not advance the game frame: turbo is switched off.
+	void TurboFailed();
 	// Controls, drawn inside the TAS combo editor.
 	void DrawSection();
 }

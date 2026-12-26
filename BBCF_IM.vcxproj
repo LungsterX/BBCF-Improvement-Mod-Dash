@@ -47,6 +47,7 @@
     <ClCompile Include="src\Game\ReplayRewind\ReplayRewind.cpp" />
     <ClCompile Include="src\Game\TasManager.cpp" />
     <ClCompile Include="src\Game\ComboHunt.cpp" />
+    <ClCompile Include="src\Game\ComboRhythm.cpp" />
     <ClCompile Include="src\Game\TrainingTools.cpp" />
     <ClCompile Include="src\Overlay\Widget\LabUi.cpp" />
     <ClCompile Include="src\Overlay\Widget\GameToast.cpp" />
@@ -406,6 +407,7 @@
     <ClInclude Include="src\Game\SnapshotApparatus\SnapshotSlotPool.h" />
     <ClInclude Include="src\Game\TasManager.h" />
     <ClInclude Include="src\Game\ComboHunt.h" />
+    <ClInclude Include="src\Game\ComboRhythm.h" />
     <ClInclude Include="src\Game\TrainingTools.h" />
     <ClInclude Include="src\Overlay\Widget\LabUi.h" />
     <ClInclude Include="src\Overlay\Widget\GameToast.h" />
