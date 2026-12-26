@@ -623,7 +623,7 @@ namespace
 
 		for (int gap : g_chosen) g_csv << gap << ' ';
 		g_csv << ',' << current + 1 << ',' << g_route[current].input << ',' << level.gap << ','
-			<< g_pressFrame << ',' << (works ? "works" : "fails") << ',' << reason << ','
+			<< g_pressFrame + 1 << ',' << (works ? "works" : "fails") << ',' << reason << ','
 			<< action << ',' << hitFrame << '\n';
 		g_csv.flush();
 		if (works && !duplicate) level.working.push_back(level.gap);

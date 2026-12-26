@@ -10,7 +10,7 @@ The default route is Jin's `6B > 214C, dash, 3C`. Edit `BBCF_IM\ComboHunt\route.
 Results: `BBCF_IM\ComboHunt\results_<time>.csv`, one row per try.
 
 - `gap`: frames waited between the previous step's last input and this step's input.
-- `press_frame`: frame of the step's last input, counted from the saved start position.
+- `press_frame`: frame of the step's last input, counted from the saved start position; the first frame is 1, as for `hit_frame`.
 - `earlier_gaps`: the gaps used for the steps before.
 
 With "Stop at first full route" ticked, the search moves on at the first gap that works. Unticked,
