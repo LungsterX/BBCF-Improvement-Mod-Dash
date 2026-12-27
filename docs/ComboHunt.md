@@ -10,7 +10,11 @@ The default route is Jin's `6B > 214C, dash, 3C`. Edit `BBCF_IM\ComboHunt\route.
 Dashes are not pressed as motions. A `move` step written `Dash`, `656` or `66` (backdash:
 `BackDash`, `454`, `44`) followed by a `hit` step becomes one input: the attack with the dash flag
 forced on its own frame, such as `3Csp` (Technical) or `3Cap` (Stylish), `spap` for a backdash. The
-dash step's held direction is used while waiting. The down-direction rules of the Dash Button do
+dash step's held direction is used while waiting.
+
+The same frame is tried first, for every wait. If none works, the dash is pressed 1 frame before the
+attack, then 2, up to 8, with the attack step's held direction in between. `dash_lead` in the results
+is that number; `34+dash3` means wait 34, dash 3 frames before the attack. The down-direction rules of the Dash Button do
 not apply to the hunt, so by hand a crouching dash attack needs Dash pressed before going down.
 While a hunt runs, P1 has the Dash Button with or without the "Add Dash Button" setting. To do the
 combo yourself, turn the setting on. `sp` can be typed in TAS commands, like `ap`.
@@ -37,6 +41,15 @@ earliest frame it can happen; testing starts just before that.
 
 "Skip duplicate timings": waits of a step that hit on the same frame are treated as one situation,
 so later steps are searched once for them. This is an assumption; untick it to search each.
+
+With the box ticked, "the frame that hit lands" means the attack's press, so an earlier dash can be
+pressed during the hit stop.
+
+"Record frames" writes `trace_<time>.csv` beside the results: for every played frame, both
+characters' position, facing, action, sprite, frame of the sprite, action time, hit stop, hitstun and
+hit count. A `#run` line before the frames gives the input played after frame `from`, in TAS command
+notation. It is off by default; a long hunt makes a large file. Tries taken from saved results are not
+played, so they have no frames: untick "Reuse saved results" to record them.
 
 "Turbo" runs extra game ticks while a try plays. Check that a turbo run gives the same rows as a
 normal one before trusting it.

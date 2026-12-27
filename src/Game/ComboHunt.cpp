@@ -22,6 +22,8 @@ namespace
 {
 	// Frames watched after a step's press for its move to start and hit.
 	constexpr int kTailFrames = 90;
+	// Most frames a dash is pressed ahead of its attack when the same frame does not work.
+	constexpr int kMaxDashLead = 8;
 
 	struct Step
 	{
@@ -29,7 +31,10 @@ namespace
 		std::string filler;   // direction held while waiting before this step
 		bool mustHit = true;  // false: a movement step such as a dash
 		std::string expect;   // optional: part of the move's internal name
-		bool dashAttack = false;   // the dash flag is forced on this attack's own frame
+		bool dashAttack = false;   // an attack with a dash: lead 0 forces the flag on its own frame
+		std::string attack;        // dashAttack: the attack alone
+		std::string dash;          // dashAttack: the dash alone, such as 5sp
+		std::string between;       // dashAttack: held between an earlier dash and the attack
 	};
 
 	struct Sample
@@ -44,11 +49,12 @@ namespace
 	struct Level
 	{
 		int gap = 0;
-		std::vector<int> working;
+		int lead = 0;               // frames the dash is pressed before the attack
+		std::vector<std::pair<int, int>> working;   // gap, lead
 		size_t follow = 0;
 		bool probed = false;        // movement step: the earliest moment has been looked for
 		int lastHit = -1;           // frame the latest earlier step hit on
-		std::map<int, int> hits;    // hit frame -> first wait that gave it
+		std::map<std::pair<int, int>, int> hits;    // hit frame, lead -> first wait that gave it
 	};
 
 	enum class Phase { Idle, WaitingForBase, Positioning, Probing, Running, Saved };
@@ -66,6 +72,7 @@ namespace
 	std::vector<Step> g_route;
 	std::vector<Level> g_levels;
 	std::vector<int> g_chosen;      // gap taken for each earlier step
+	std::vector<int> g_leads;       // dash lead taken for each earlier step
 	std::vector<Sample> g_samples;  // by movie frame
 	std::ofstream g_csv;
 	std::string g_status = "Idle.";
@@ -90,15 +97,22 @@ namespace
 
 	// The rhythm chart: after a route is found, every wait of each of its steps is tried.
 	std::vector<int> g_firstRoute;
+	std::vector<int> g_firstLeads;
 	bool g_mapping = false;
 	size_t g_mapStep = 0;
 	std::vector<std::vector<std::pair<int, int>>> g_windows;   // per step: press frame, hit frame
 	std::string g_summary;
 
+	// The frame recorder: every played frame of both characters, as data for a simulator.
+	bool g_record = false;
+	std::ofstream g_trace;
+	int g_run = 0;                  // playbacks written to the trace
+
 	// The check run uses its own settings and chart; the user's settings come back after it.
 	bool g_check = false;
 	int g_keptMaxGap = 40;
 	bool g_keptCrouching = false, g_keptStopAtFirst = true, g_keptSkip = true, g_keptTurbo = false, g_keptReuse = false;
+	bool g_keptRecord = false;
 
 	void EndCheck()
 	{
@@ -110,6 +124,7 @@ namespace
 		g_skipDuplicates = g_keptSkip;
 		g_turbo = g_keptTurbo;
 		g_reuse = g_keptReuse;
+		g_record = g_keptRecord;
 	}
 
 	std::wstring Folder()
@@ -195,6 +210,9 @@ namespace
 				const size_t button = previous.find_first_of("as");
 				if (button != std::string::npos)
 				{
+					step.attack = step.input;
+					step.dash = previous;
+					step.between = step.filler;
 					step.input += previous.substr(button);
 					step.filler = g_route.back().filler;
 					step.dashAttack = true;
@@ -271,19 +289,24 @@ namespace
 		g_status = "Saved results cleared.";
 	}
 
-	int InputFrames(size_t step)
+	int InputFrames(size_t step, int lead)
 	{
 		std::vector<uint16_t> parsed;
-		TasManager::TryParseCommand(g_route[step].input, &parsed);
-		return static_cast<int>(parsed.size());
+		TasManager::TryParseCommand(lead > 0 ? g_route[step].attack : g_route[step].input, &parsed);
+		return static_cast<int>(parsed.size()) + lead;
 	}
 
 	// Frames taken by the chosen steps.
 	int ChosenFrames()
 	{
 		int frames = 0;
-		for (size_t i = 0; i < g_chosen.size(); ++i) frames += g_chosen[i] + InputFrames(i);
+		for (size_t i = 0; i < g_chosen.size(); ++i) frames += g_chosen[i] + InputFrames(i, g_leads[i]);
 		return frames;
+	}
+
+	std::string WaitText(int wait, int lead)
+	{
+		return std::to_string(wait) + (lead > 0 ? "+dash" + std::to_string(lead) : std::string());
 	}
 
 	// The try's identity: the steps and waits up to and including this one.
@@ -293,8 +316,8 @@ namespace
 		for (size_t i = 0; i <= current; ++i)
 		{
 			const Step& step = g_route[i];
-			key += step.input + "|" + step.filler + "|" + (step.mustHit ? "hit|" : "move|") + step.expect + "|"
-				+ (i < current ? std::to_string(g_chosen[i]) : wait) + ";";
+			key += step.input + "|" + step.filler + "|" + step.between + "|" + (step.mustHit ? "hit|" : "move|")
+				+ step.expect + "|" + (i < current ? WaitText(g_chosen[i], g_leads[i]) : wait) + ";";
 		}
 		return key;
 	}
@@ -306,6 +329,7 @@ namespace
 		if (g_csv.is_open()) g_csv.close();
 		if (g_routesCsv.is_open()) g_routesCsv.close();
 		if (g_savedFile.is_open()) g_savedFile.close();
+		if (g_trace.is_open()) g_trace.close();
 		g_mapping = false;
 		EndCheck();
 	}
@@ -323,15 +347,52 @@ namespace
 		s.hits = p2->hitCount;
 	}
 
-	// Numpad text for `waits` frames of the step's filler and then its input.
-	std::string StepText(const Step& step, int wait, int* frames)
+	void TraceCharacter(const CharData* c)
+	{
+		g_trace << ',' << c->position_x << ',' << c->position_y << ',' << (c->facingLeft ? 1 : 0) << ','
+			<< ActionName(c->currentAction) << ',' << ActionName(c->currentSprite) << ','
+			<< c->frameCounterCurrentSprite << ',' << c->actionTime << ',' << c->hitstop << ','
+			<< c->hitstun << ',' << c->hitCount;
+	}
+
+	void Trace(size_t frame)
+	{
+		const CharData* p1 = g_interfaces.player1.GetData();
+		const CharData* p2 = g_interfaces.player2.GetData();
+		if (!g_trace.is_open() || !p1 || !p2) return;
+		g_trace << g_run << ',' << frame;
+		TraceCharacter(p1);
+		TraceCharacter(p2);
+		g_trace << '\n';
+	}
+
+	// Says what the following frames play: `p1` is the input of every frame after `from`.
+	void TraceRun(int from, const std::string& p1)
+	{
+		if (!g_trace.is_open()) return;
+		std::string before;
+		for (size_t i = 0; i < g_chosen.size() && from > 0; ++i)
+			before += WaitText(g_chosen[i], g_leads[i]) + " ";
+		g_trace << "#run," << ++g_run << ",from," << from << ",earlier_waits," << before << ",input," << p1 << '\n';
+		Trace(from);
+	}
+
+	// Numpad text for `waits` frames of the step's filler and then its input. With a lead, the
+	// dash comes first and the attack that many frames later.
+	std::string StepText(const Step& step, int wait, int lead, int* frames)
 	{
 		std::string text;
 		for (int f = 0; f < wait; ++f) text += step.filler + " ";
+		if (lead > 0)
+		{
+			text += step.dash + " ";
+			for (int f = 1; f < lead; ++f) text += step.between + " ";
+		}
+		const std::string& input = lead > 0 ? step.attack : step.input;
 		std::vector<uint16_t> parsed;
-		TasManager::TryParseCommand(step.input, &parsed);
-		text += step.input + " ";
-		*frames += wait + static_cast<int>(parsed.size());
+		TasManager::TryParseCommand(input, &parsed);
+		text += input + " ";
+		*frames += wait + lead + static_cast<int>(parsed.size());
 		return text;
 	}
 
@@ -350,7 +411,7 @@ namespace
 		TasManager& tas = TasManager::Instance();
 		std::string p1;
 		int frames = 0;
-		for (size_t i = 0; i < g_chosen.size(); ++i) p1 += StepText(g_route[i], g_chosen[i], &frames);
+		for (size_t i = 0; i < g_chosen.size(); ++i) p1 += StepText(g_route[i], g_chosen[i], g_leads[i], &frames);
 
 		g_samples.assign(frames + 1, Sample());
 		if (!tas.LoadBaseSnapshot())
@@ -360,6 +421,7 @@ namespace
 		}
 		Record(0);
 		g_checkpoint = frames;
+		TraceRun(0, p1);
 		if (!Play(p1, frames))
 		{
 			Finish("Stopped: " + tas.GetError());
@@ -383,16 +445,17 @@ namespace
 		{
 			while (frames <= g_maxGap)
 			{
-				p1 += StepText(g_route[current], 0, &frames) + "5 ";
+				p1 += StepText(g_route[current], 0, 0, &frames) + "5 ";
 				++frames;
 			}
 		}
 		else
 		{
-			p1 = StepText(g_route[current], g_levels[current].gap, &frames);
+			p1 = StepText(g_route[current], g_levels[current].gap, g_levels[current].lead, &frames);
 		}
 		g_pressFrame = prefix + frames - 1;
-		g_key = Key(current, probe ? "probe" + std::to_string(g_maxGap) : std::to_string(g_levels[current].gap));
+		g_key = Key(current, probe ? "probe" + std::to_string(g_maxGap)
+			: WaitText(g_levels[current].gap, g_levels[current].lead));
 
 		if (g_reuse && g_saved.count(g_key))
 		{
@@ -420,6 +483,7 @@ namespace
 		g_samples.resize(g_checkpoint + frames + 1);
 		// Playback only reports frames after the start: take the start position here.
 		Record(g_checkpoint);
+		TraceRun(g_checkpoint, p1);
 		if (!Play(p1, frames))
 		{
 			Finish("Stopped: " + tas.GetError());
@@ -514,8 +578,16 @@ namespace
 		int press = 0;
 		for (size_t i = 0; i < g_route.size(); ++i)
 		{
-			press += g_firstRoute[i] + InputFrames(i);
+			const int lead = g_firstLeads[i];
+			press += g_firstRoute[i] + InputFrames(i, lead);
 			std::vector<uint16_t> parsed;
+			if (lead > 0)
+			{
+				// The dash is a press of its own, ahead of the attack.
+				TasManager::TryParseCommand(g_route[i].dash, &parsed);
+				const int at = press - InputFrames(i, lead);
+				out << "Dash|" << (parsed.back() & 0x3F0) << '|' << at << "|-1|" << at << ":-1,\n";
+			}
 			TasManager::TryParseCommand(g_route[i].input, &parsed);
 			const int buttons = parsed.back() & 0x3F0;
 			int routeHit = -1;
@@ -537,8 +609,10 @@ namespace
 			return;
 		}
 		g_chosen.assign(g_firstRoute.begin(), g_firstRoute.begin() + g_mapStep);
+		g_leads.assign(g_firstLeads.begin(), g_firstLeads.begin() + g_mapStep);
 		g_levels.assign(g_mapStep + 1, Level());
 		g_levels.back().probed = true;
+		g_levels.back().lead = g_firstLeads[g_mapStep];
 		EnterLevel();
 	}
 
@@ -554,36 +628,63 @@ namespace
 		g_mapping = true;
 		g_windows.assign(g_route.size(), {});
 		// The first move is where the chart's clock starts.
-		g_windows[0].push_back({ g_firstRoute[0] + InputFrames(0) - 1, -1 });
+		g_windows[0].push_back({ g_firstRoute[0] + InputFrames(0, g_firstLeads[0]) - 1, -1 });
 		g_mapStep = 1;
 		MapStep();
 	}
 
-	void RouteFound(int lastWait)
+	void RouteFound(int lastWait, int lastLead)
 	{
 		if (g_firstRoute.empty())
 		{
 			g_firstRoute = g_chosen;
 			g_firstRoute.push_back(lastWait);
+			g_firstLeads = g_leads;
+			g_firstLeads.push_back(lastLead);
 		}
-		for (int gap : g_chosen) g_routesCsv << gap << ' ';
-		g_routesCsv << lastWait << '\n';
+		for (size_t i = 0; i < g_chosen.size(); ++i) g_routesCsv << WaitText(g_chosen[i], g_leads[i]) << ' ';
+		g_routesCsv << WaitText(lastWait, lastLead) << '\n';
 		g_routesCsv.flush();
 		++g_routes;
 	}
 
+	// The first wait of a step: one-route mode starts pressing the attack on the frame the earlier
+	// hit lands, not before.
+	int FirstGap(size_t step, int lead, int lastHit)
+	{
+		if (!g_stopAtFirst || lastHit < 0) return 0;
+		const int first = lastHit - ChosenFrames() - InputFrames(step, lead) + 1;
+		return first < 0 ? 0 : (first > g_maxGap ? g_maxGap : first);
+	}
+
+	// Moves the top step to its next try: a later wait, then, for a dash attack, the dash one
+	// more frame ahead. False when there is none.
+	bool NextTry(bool dropped)
+	{
+		const size_t current = g_levels.size() - 1;
+		Level& level = g_levels.back();
+		// The first step has nothing before it, so waiting changes nothing.
+		const int lastGap = current == 0 ? 0 : g_maxGap;
+		// Once the combo has dropped before the press, later waits are no use either.
+		if (!dropped && level.gap < lastGap)
+		{
+			++level.gap;
+			return true;
+		}
+		if (!g_route[current].dashAttack || level.lead >= kMaxDashLead) return false;
+		++level.lead;
+		level.gap = FirstGap(current, level.lead, level.lastHit);
+		return true;
+	}
+
 	// Goes on to the next step with `wait` chosen for the current one, which hit on `hitFrame`.
-	void Descend(int wait, int hitFrame = -1)
+	void Descend(int wait, int lead, int hitFrame = -1)
 	{
 		Level next;
 		next.lastHit = hitFrame >= 0 ? hitFrame : g_levels.back().lastHit;
 		g_chosen.push_back(wait);
-		// One-route mode starts pressing on the frame the earlier hit lands, not before.
-		if (g_stopAtFirst && next.lastHit >= 0)
-		{
-			const int first = next.lastHit - ChosenFrames() - InputFrames(g_levels.size()) + 1;
-			next.gap = first < 0 ? 0 : (first > g_maxGap ? g_maxGap : first);
-		}
+		g_leads.push_back(lead);
+		next.gap = FirstGap(g_levels.size(), 0, next.lastHit);
 		g_levels.push_back(next);
 		EnterLevel();
 	}
@@ -599,18 +700,17 @@ namespace
 			// Waits that were mapped first and are followed afterwards.
 			if (hasNext && !g_stopAtFirst && top.follow < top.working.size())
 			{
-				const int wait = top.working[top.follow++];
-				Descend(wait);
+				const std::pair<int, int> wait = top.working[top.follow++];
+				Descend(wait.first, wait.second);
 				return;
 			}
 			g_levels.pop_back();
-			if (!g_chosen.empty()) g_chosen.pop_back();
+			if (!g_chosen.empty()) { g_chosen.pop_back(); g_leads.pop_back(); }
 
 			// One-route mode: a step followed as soon as it worked carries on from its next wait.
 			// Movement steps too: a later dash can connect when the earliest one does not.
-			if (g_stopAtFirst && g_levels.size() > 1 && g_levels.back().gap < g_maxGap)
+			if (g_stopAtFirst && g_levels.size() > 1 && NextTry(false))
 			{
-				++g_levels.back().gap;
 				EnterLevel();
 				return;
 			}
@@ -647,8 +747,8 @@ namespace
 		const int first = v.hit;
 		const std::string action = v.action;
 
-		for (int gap : g_chosen) g_csv << gap << ' ';
-		g_csv << ',' << current + 1 << ',' << step.input << ",probe," << first << ','
+		for (size_t i = 0; i < g_chosen.size(); ++i) g_csv << WaitText(g_chosen[i], g_leads[i]) << ' ';
+		g_csv << ',' << current + 1 << ',' << step.input << ",probe,0," << first << ','
 			<< (seen ? "possible" : "never") << ",repeated input," << action << ",-1\n";
 		g_csv.flush();
 		++g_trials;
@@ -694,17 +794,17 @@ namespace
 		bool duplicate = false;
 		if (works && !g_mapping && g_skipDuplicates && g_route[current].mustHit && current + 1 < g_route.size())
 		{
-			const auto seen = level.hits.emplace(hitFrame, level.gap);
+			const auto seen = level.hits.emplace(std::make_pair(hitFrame, level.lead), level.gap);
 			duplicate = !seen.second;
 			if (duplicate) reason = "same as wait " + std::to_string(seen.first->second);
 		}
 
-		for (int gap : g_chosen) g_csv << gap << ' ';
-		g_csv << ',' << current + 1 << ',' << g_route[current].input << ',' << level.gap << ','
+		for (size_t i = 0; i < g_chosen.size(); ++i) g_csv << WaitText(g_chosen[i], g_leads[i]) << ' ';
+		g_csv << ',' << current + 1 << ',' << g_route[current].input << ',' << level.gap << ',' << level.lead << ','
 			<< g_pressFrame + 1 << ',' << (works ? "works" : "fails") << ',' << reason << ','
 			<< action << ',' << hitFrame << '\n';
 		g_csv.flush();
-		if (works && !duplicate) level.working.push_back(level.gap);
+		if (works && !duplicate) level.working.push_back({ level.gap, level.lead });
 
 		if (g_mapping)
 		{
@@ -725,27 +825,23 @@ namespace
 		{
 			if (last)
 			{
-				RouteFound(level.gap);
+				RouteFound(level.gap, level.lead);
 				SearchDone("Route found.");
 				return;
 			}
-			Descend(level.gap, hitFrame);
+			Descend(level.gap, level.lead, hitFrame);
 			return;
 		}
 
-		// The first step has nothing before it, so waiting changes nothing.
-		const int lastGap = current == 0 ? 0 : g_maxGap;
-		// Once the combo has dropped before the press, later waits are no use either.
-		if (reason != "combo dropped" && level.gap < lastGap)
+		if (NextTry(reason == "combo dropped"))
 		{
-			++level.gap;
 			StartTrial();
 			return;
 		}
 
 		if (last && !g_stopAtFirst)
 		{
-			for (int wait : level.working) RouteFound(wait);
+			for (const auto& wait : level.working) RouteFound(wait.first, wait.second);
 		}
 		Backtrack();
 	}
@@ -774,7 +870,7 @@ namespace
 			g_status = "Could not write the results file.";
 			return;
 		}
-		g_csv << "earlier_gaps,step,input,gap,press_frame,result,reason,action,hit_frame\n";
+		g_csv << "earlier_gaps,step,input,gap,dash_lead,press_frame,result,reason,action,hit_frame\n";
 		g_routesCsv << "wait_before_each_step\n";
 
 		if (!tas.SaveBaseSnapshot())
@@ -784,10 +880,29 @@ namespace
 		}
 		g_levels.assign(1, Level());
 		g_chosen.clear();
+		g_leads.clear();
+		g_run = 0;
+		if (g_record)
+		{
+			g_trace.open(Folder() + L"trace_" + stamp);
+			if (!g_trace)
+			{
+				Finish("Could not write the trace file.");
+				return;
+			}
+			const char* const columns[] = { "x", "y", "facing_left", "action", "sprite", "sprite_frame",
+				"action_time", "hitstop", "hitstun", "hits" };
+			g_trace << "#chars," << p1->charIndex << ',' << g_interfaces.player2.GetData()->charIndex
+				<< ",p2_crouches," << (g_crouching ? 1 : 0) << "\nrun,frame";
+			for (const char* player : { "p1_", "p2_" })
+				for (const char* column : columns) g_trace << ',' << player << column;
+			g_trace << '\n';
+		}
 		g_trials = 0;
 		g_routes = 0;
 		g_checkpoint = 0;
 		g_firstRoute.clear();
+		g_firstLeads.clear();
 		g_mapping = false;
 		OpenSaved();
 		g_names.assign(g_route.size(), std::string());
@@ -799,8 +914,12 @@ namespace
 void ComboHunt::OnGameFrame()
 {
 	ComboRhythm::OnGameFrame();
+	// The steps before the savestate are only played here: they go to the trace too.
+	if (g_phase == Phase::Positioning && TasManager::Instance().IsPlaybackRunning())
+		Trace(TasManager::Instance().GetCursor());
 	if (g_phase != Phase::Running && g_phase != Phase::Probing) return;
 	Record(TasManager::Instance().GetCursor());
+	Trace(TasManager::Instance().GetCursor());
 }
 
 void ComboHunt::Update()
@@ -874,6 +993,7 @@ void ComboHunt::StartCheck(bool crouching)
 	g_keptSkip = g_skipDuplicates;
 	g_keptTurbo = g_turbo;
 	g_keptReuse = g_reuse;
+	g_keptRecord = g_record;
 	g_check = true;
 	g_maxGap = 40;
 	g_crouching = crouching;
@@ -881,6 +1001,7 @@ void ComboHunt::StartCheck(bool crouching)
 	g_skipDuplicates = true;
 	g_turbo = false;
 	g_reuse = false;
+	g_record = false;
 	DeleteFileW((Folder() + L"check_chart.txt").c_str());
 	Start();
 	if (g_phase == Phase::Idle) EndCheck();
@@ -895,6 +1016,7 @@ void ComboHunt::StartWith(const HuntSettings& settings)
 	g_skipDuplicates = settings.skipDuplicates;
 	g_turbo = settings.turbo;
 	g_reuse = settings.reuse;
+	g_record = settings.record;
 	g_turboFailed = false;
 	Start();
 }
@@ -939,10 +1061,11 @@ void ComboHunt::DrawSection()
 		if (ImGui::Checkbox("Turbo (experimental)", &g_turbo)) g_turboFailed = false;
 		ImGui::Checkbox("Reuse saved results", &g_reuse);
 		if (ImGui::Button("Clear saved results")) ClearSaved();
+		ImGui::Checkbox("Record frames (trace_<time>.csv)", &g_record);
 		if (!ComboCopy::IsCopy()) ImGui::Checkbox("Hunt in a second copy", &g_inCopy);
 		if (ImGui::Button("Start hunt"))
 		{
-			if (g_inCopy) ComboCopy::StartHunt({ g_maxGap, g_crouching, g_stopAtFirst, g_skipDuplicates, g_turbo, g_reuse });
+			if (g_inCopy) ComboCopy::StartHunt({ g_maxGap, g_crouching, g_stopAtFirst, g_skipDuplicates, g_turbo, g_reuse, g_record });
 			else Start();
 		}
 		ComboRhythm::DrawButton();
@@ -957,9 +1080,9 @@ void ComboHunt::DrawSection()
 		}
 		ImGui::Text("Full routes found: %d", g_routes);
 		if (g_mapping) ImGui::Text("Mapping the windows for the rhythm chart...");
-		ImGui::Text("Step %d of %d, wait %d, %d tries so far",
+		ImGui::Text("Step %d of %d, wait %d, dash %d ahead, %d tries so far",
 			static_cast<int>(g_levels.size()), static_cast<int>(g_route.size()),
-			g_levels.empty() ? 0 : g_levels.back().gap, g_trials);
+			g_levels.empty() ? 0 : g_levels.back().gap, g_levels.empty() ? 0 : g_levels.back().lead, g_trials);
 	}
 	ImGui::TextWrapped("%s", g_status.c_str());
 	if (g_turboFailed) ImGui::TextWrapped("Turbo is off: an extra tick did not advance the game.");
