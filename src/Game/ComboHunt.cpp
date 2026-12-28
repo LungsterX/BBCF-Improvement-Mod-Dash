@@ -12,6 +12,7 @@
 #include <imgui.h>
 
 #include <Windows.h>
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <ctime>
@@ -145,7 +146,10 @@ namespace
 	std::vector<std::string> g_firstNames;   // the move each step of the found route did
 
 	// Every complete route of the last hunt, for all_routes_<time>.xlsx and for drawing.
-	struct RouteRow { std::vector<int> waits, leads, hits, slack; };
+	// low..high, same: the waits of a step that connect on the same frame and are listed only once.
+	struct RouteRow { std::vector<int> waits, leads, hits, slack, low, high, same; };
+	std::wstring g_groupedPath;
+	int g_reused = 0;              // attempts answered from saved results
 	constexpr size_t kMaxRows = 20000;
 	std::vector<RouteRow> g_allRoutes;
 	bool g_routesUnsaved = false;
@@ -468,6 +472,91 @@ namespace
 			g_status += " The route list could not be written.";
 	}
 
+	// The same routes, one row for each different result (the frames every move connects on).
+	void WriteGroupedRoutes()
+	{
+		struct Group
+		{
+			long long ways = 0;
+			size_t example = 0;
+			std::vector<int> low, high, leadLow, leadHigh;
+		};
+		std::map<std::vector<int>, Group> groups;
+		for (size_t r = 0; r < g_allRoutes.size(); ++r)
+		{
+			const RouteRow& row = g_allRoutes[r];
+			Group& group = groups[row.hits];
+			long long ways = 1;
+			for (const int same : row.same)
+				if (ways < 1000000000LL) ways *= same;
+			if (!group.ways)
+			{
+				group.example = r;
+				group.low = row.low;
+				group.high = row.high;
+				group.leadLow = group.leadHigh = row.leads;
+			}
+			group.ways += ways;
+			for (size_t i = 0; i < row.hits.size(); ++i)
+			{
+				if (row.low[i] < group.low[i]) group.low[i] = row.low[i];
+				if (row.high[i] > group.high[i]) group.high[i] = row.high[i];
+				if (row.leads[i] < group.leadLow[i]) group.leadLow[i] = row.leads[i];
+				if (row.leads[i] > group.leadHigh[i]) group.leadHigh[i] = row.leads[i];
+			}
+		}
+		// Most forgiving first.
+		std::vector<std::pair<const std::vector<int>*, const Group*>> order;
+		for (const auto& g : groups) order.push_back({ &g.first, &g.second });
+		std::stable_sort(order.begin(), order.end(),
+			[](const auto& a, const auto& b) { return a.second->ways > b.second->ways; });
+
+		std::vector<std::vector<ComboSheet::Cell>> columns;
+		auto column = [&](const std::string& title)
+		{
+			columns.push_back({ { title, ComboSheet::White } });
+			return columns.size() - 1;
+		};
+		auto put = [&](size_t at, long long value) { columns[at].push_back({ std::to_string(value), ComboSheet::White }); };
+		const size_t number = column("Result"), ways = column("Ways"), example = column("Example route to draw");
+		struct Columns { size_t hit, low, high, dashLow, dashHigh; };
+		std::vector<Columns> steps;
+		for (size_t i = 0; i < g_route.size(); ++i)
+		{
+			const std::string name = std::to_string(i + 1) + ". " + g_route[i].label + " ";
+			Columns c = {};
+			c.hit = column(name + "hit");
+			c.low = column(name + "wait from");
+			c.high = column(name + "wait to");
+			if (g_route[i].dashAttack)
+			{
+				c.dashLow = column(name + "dash early from");
+				c.dashHigh = column(name + "dash early to");
+			}
+			steps.push_back(c);
+		}
+		for (size_t n = 0; n < order.size(); ++n)
+		{
+			const std::vector<int>& hits = *order[n].first;
+			const Group& group = *order[n].second;
+			put(number, static_cast<long long>(n + 1));
+			put(ways, group.ways);
+			put(example, static_cast<long long>(group.example + 1));
+			for (size_t i = 0; i < hits.size(); ++i)
+			{
+				if (hits[i] < 0) columns[steps[i].hit].push_back({ "-", ComboSheet::White });
+				else put(steps[i].hit, hits[i]);
+				put(steps[i].low, group.low[i]);
+				put(steps[i].high, group.high[i]);
+				if (!g_route[i].dashAttack) continue;
+				put(steps[i].dashLow, group.leadLow[i]);
+				put(steps[i].dashHigh, group.leadHigh[i]);
+			}
+		}
+		if (!ComboSheet::Write(g_groupedPath, columns, 16))
+			g_status += " The grouped route list could not be written.";
+	}
+
 	void Finish(const std::string& status)
 	{
 		g_status = status;
@@ -480,7 +569,17 @@ namespace
 		if (!g_columns.empty() && !ComboSheet::Write(g_sheetPath, g_columns))
 			g_status += " The spreadsheet could not be written.";
 		g_columns.clear();
-		if (g_routesUnsaved) WriteAllRoutes();
+		if (g_routesUnsaved)
+		{
+			WriteAllRoutes();
+			WriteGroupedRoutes();
+		}
+		if (!g_drawing && g_trials > 0)
+		{
+			g_status += " Total attempts: " + std::to_string(g_trials);
+			if (g_reused) g_status += " (" + std::to_string(g_reused) + " of them read from saved results)";
+			g_status += ".";
+		}
 		g_routesUnsaved = false;
 		g_drawing = false;
 		g_varying = false;
@@ -1112,6 +1211,22 @@ namespace
 				const auto hit = g_levels[i].hitAt.find({ row.waits[i], row.leads[i] });
 				row.hits.push_back(hit == g_levels[i].hitAt.end() || !g_route[i].mustHit ? -1 : hit->second);
 				row.slack.push_back(g_stopAtFirst ? 0 : g_levels[i].ok);
+				int low = row.waits[i], high = row.waits[i], same = 1;
+				if (g_skipDuplicates && !g_stopAtFirst && g_route[i].mustHit && i + 1 < g_levels.size())
+				{
+					same = 0;
+					for (const auto& other : g_levels[i].hitAt)
+					{
+						if (other.first.second != row.leads[i] || other.second != row.hits[i]) continue;
+						++same;
+						if (other.first.first < low) low = other.first.first;
+						if (other.first.first > high) high = other.first.first;
+					}
+					if (!same) same = 1;
+				}
+				row.low.push_back(low);
+				row.high.push_back(high);
+				row.same.push_back(same);
 			}
 			g_allRoutes.push_back(row);
 			g_routesUnsaved = true;
@@ -1214,6 +1329,7 @@ namespace
 		if (g_phase == Phase::Saved)
 		{
 			v = g_saved[g_key];
+			++g_reused;
 		}
 		else
 		{
@@ -1327,6 +1443,7 @@ namespace
 		if (g_phase == Phase::Saved)
 		{
 			v = g_saved[g_key];
+			++g_reused;
 		}
 		else
 		{
@@ -1456,6 +1573,8 @@ namespace
 		}
 		g_allRoutes.clear();
 		g_routesUnsaved = false;
+		g_trials = 0;
+		g_reused = 0;
 		if (!LoadRoute()) return;
 		// Parsed once per character; an empty list only means nothing is cut early.
 		if (g_scriptsChar != p1->charIndex || g_scripts.empty())
@@ -1511,6 +1630,7 @@ namespace
 		g_columnKinds.clear();
 		g_sheetPath = Folder() + L"sheet_" + std::to_wstring(std::time(nullptr)) + L".xlsx";
 		g_allRoutesPath = Folder() + L"all_routes_" + std::to_wstring(std::time(nullptr)) + L".xlsx";
+		g_groupedPath = Folder() + L"grouped_routes_" + std::to_wstring(std::time(nullptr)) + L".xlsx";
 		if (g_vary)
 		{
 			g_varyCsv.open(Folder() + L"variations_" + stamp);
@@ -1719,7 +1839,7 @@ void ComboHunt::DrawSection()
 			static_cast<int>(g_route.size()), static_cast<int>(g_mapState) + 1);
 		if (g_varying) ImGui::Text("Every timing of step %d: %d work, %d do not",
 			static_cast<int>(g_varyStep) + 1, g_varyWorks, g_varyFails);
-		ImGui::Text("Step %d of %d, wait %d, dash %d ahead, %d tries so far",
+		ImGui::Text("Step %d of %d, wait %d, dash %d ahead, %d attempts so far",
 			static_cast<int>(g_levels.size()), static_cast<int>(g_route.size()),
 			g_levels.empty() ? 0 : g_levels.back().gap, g_levels.empty() ? 0 : g_levels.back().lead, g_trials);
 	}

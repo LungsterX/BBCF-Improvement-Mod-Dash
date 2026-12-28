@@ -114,6 +114,12 @@ To see routes frame by frame, type their numbers in "Route numbers to draw" (up 
 same position as the hunt and press "Draw these routes": each becomes a column of `drawn_<time>.xlsx`.
 The list is kept until the next hunt or game restart, and only for a hunt run in this game.
 
+`grouped_routes_<time>.xlsx` has one row per different result (the frames every move connects on), with
+the range of waits and dash timings seen and the number of ways to get it, most ways first. Not every mix
+of values inside the ranges necessarily works. It counts only the routes listed in `all_routes`.
+
+When a hunt ends or is stopped, the status line gives the total attempts made.
+
 ## Second copy test (stage 1 of parallel copies, untested in game)
 
 In training, at the start position, open "Combo hunt":
