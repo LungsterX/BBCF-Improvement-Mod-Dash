@@ -69,9 +69,15 @@ namespace
 		std::map<std::pair<int, int>, int> hits;    // hit frame, lead -> first wait that gave it
 		int ok = 0;                 // timings that worked, duplicates included
 		std::map<std::pair<int, int>, int> hitAt;   // gap, lead -> hit frame
+		// Attack after an attack, seen by playing on without pressing anything.
+		bool watched = false;
+		int cancelAt = -1;          // press frame of a cancel: the last frame of the hit's hitstop
+		int freeAt = -1;            // first press frame on which P1 can act again
+		int backFrom = -1, backTo = -1;   // waits skipped over, tried after the others
+		bool back = false;          // those are being tried now
 	};
 
-	enum class Phase { Idle, WaitingForBase, Positioning, Probing, Running, Saved };
+	enum class Phase { Idle, WaitingForBase, Positioning, Watching, Probing, Running, Saved };
 
 	// What one try showed, as kept for "Reuse saved results".
 	struct Verdict
@@ -732,8 +738,11 @@ namespace
 				break;
 			}
 			combo = combo || s.stunned;
-			// The opponent's hitstun does not count down during hitstop.
-			const bool frozen = before.valid && s.hitstun > 0 && s.hitstun == before.hitstun && s.action == before.action;
+			// The opponent's hitstun does not count down during hitstop. It shows up one sample
+			// late, so a frame is judged by the next one while the same move goes on.
+			const size_t at = f + 1 < g_samples.size() && g_samples[f + 1].valid && g_samples[f + 1].action == s.action ? f + 1 : f;
+			const bool frozen = g_samples[at - 1].valid && g_samples[at].hitstun > 0
+				&& g_samples[at].hitstun == g_samples[at - 1].hitstun && g_samples[at].action == g_samples[at - 1].action;
 			// Neutral frames before the first move are not part of the combo.
 			if (cells.empty() && s.action.find("_NEUTRAL") != std::string::npos) continue;
 			const bool started = cells.empty() || !before.valid || s.action != before.action;
@@ -870,7 +879,16 @@ namespace
 		g_key = Key(current, probe ? "probe" + std::to_string(g_maxGap)
 			: WaitText(g_levels[current].gap, g_levels[current].lead));
 
-		if (g_reuse && !g_drawing && g_saved.count(g_key))
+		const bool watch = g_stopAtFirst && !g_drawing && current > 0 && g_route[current].mustHit
+			&& g_route[current - 1].mustHit && !g_levels[current].watched && g_levels[current].lastHit >= 0;
+		if (watch)
+		{
+			frames = g_maxGap;
+			p1.clear();
+			for (int f = 0; f < frames; ++f) p1 += "5 ";
+		}
+
+		if (g_reuse && !watch && !g_drawing && g_saved.count(g_key))
 		{
 			g_phase = Phase::Saved;
 			return;
@@ -902,7 +920,7 @@ namespace
 			Finish("Stopped: " + tas.GetError());
 			return;
 		}
-		g_phase = probe ? Phase::Probing : Phase::Running;
+		g_phase = watch ? Phase::Watching : probe ? Phase::Probing : Phase::Running;
 	}
 
 	// Called when the search moves to another step.
@@ -940,6 +958,8 @@ namespace
 			const Sample& s = g_samples[f];
 			// Falling back to neutral is the previous move ending, not this one coming out.
 			if (!s.valid || s.action == before.action || s.action.find("_NEUTRAL") != std::string::npos) continue;
+			// Nor is landing or standing up again.
+			if (s.action == "CmnActStand" || s.action.find("Landing") != std::string::npos) continue;
 			// An earlier step's move coming out late is not this step's move.
 			bool earlier = false;
 			const size_t index = static_cast<size_t>(&step - g_route.data());
@@ -1071,6 +1091,10 @@ namespace
 			if (child < 0) child = -2;
 		}
 		g_states[current][g_mapState].presses.push_back({ g_pressFrame, result, child });
+		// A button pressed during the hitstop comes out as that same cancel: no need to try each.
+		if (level.watched && g_pressFrame == level.cancelAt)
+			for (int press = level.lastHit; press < level.cancelAt; ++press)
+				g_states[current][g_mapState].presses.push_back({ press, result, child });
 	}
 
 	// Tries every press of one step from one situation.
@@ -1243,6 +1267,85 @@ namespace
 		return first < 0 ? 0 : (first > g_maxGap ? g_maxGap : first);
 	}
 
+	// The wait that puts a step's button on a given frame.
+	int GapFor(size_t step, int lead, int press)
+	{
+		const int gap = press - ChosenFrames() - InputFrames(step, lead) + 1;
+		return gap < 0 ? 0 : (gap > g_maxGap ? g_maxGap : gap);
+	}
+
+	// The wait a step's sweep starts from.
+	int EarliestGap(size_t step, const Level& level, int lead)
+	{
+		if (!level.watched) return FirstGap(step, lead, level.lastHit);
+		return GapFor(step, lead, level.backFrom >= 0 ? level.freeAt : level.cancelAt);
+	}
+
+	// The next wait with the same dash timing: one frame later, then the skipped ones.
+	bool NextWait(Level& level, int limit, bool dropped)
+	{
+		if (!dropped && level.gap < (level.back ? level.backTo : limit))
+		{
+			++level.gap;
+			return true;
+		}
+		if (level.back || level.backFrom < 0) return false;
+		level.back = true;
+		level.gap = level.backFrom;
+		return true;
+	}
+
+	// Nothing came out on the cancel frame: this move cannot cancel there, so go on from the
+	// frame P1 can act again. The frames between are kept for afterwards.
+	void SkipToFree(size_t step, Level& level, bool works, const std::string& reason, const std::string& action, int early)
+	{
+		if (!level.watched || works || level.back || level.backFrom >= 0 || reason == "combo dropped") return;
+		if (level.gap != GapFor(step, level.lead, level.cancelAt)) return;
+		if (!action.empty() && action.compare(0, 6, "CmnAct") != 0) return;
+		const int target = GapFor(step, level.lead, level.freeAt - early);
+		if (target <= level.gap + 1) return;
+		level.backFrom = level.gap + 1;
+		level.backTo = target - 1;
+		level.gap = target - 1;
+	}
+
+	// The watch has played: find where the hitstop ends and where P1 is free again.
+	void FinishWatch()
+	{
+		const size_t current = g_levels.size() - 1;
+		Level& level = g_levels[current];
+		const int size = static_cast<int>(g_samples.size());
+		auto frozen = [&](int f)
+		{
+			return f > 0 && f < size && g_samples[f].valid && g_samples[f - 1].valid && g_samples[f].hitstun > 0
+				&& g_samples[f].hitstun == g_samples[f - 1].hitstun && g_samples[f].action == g_samples[f - 1].action;
+		};
+		int cancel = level.lastHit;
+		// The freeze shows one sample late.
+		while (frozen(cancel + 2)) ++cancel;
+		int free = cancel + 1;
+		for (int f = cancel + 1; f < size; ++f)
+		{
+			const std::string& action = g_samples[f].action;
+			if (action.find("_NEUTRAL") != std::string::npos || action == "CmnActStand" || action.find("StiffEnd") != std::string::npos
+				|| action.find("LandingEnd") != std::string::npos || action.find("CmnActJump") != std::string::npos)
+			{
+				free = f - 1;
+				break;
+			}
+		}
+		level.watched = true;
+		level.cancelAt = cancel;
+		level.freeAt = free;
+		level.gap = GapFor(current, level.lead, cancel);
+		for (size_t i = 0; i < g_chosen.size(); ++i) g_csv << WaitText(g_chosen[i], g_leads[i]) << ' ';
+		g_csv << ',' << current + 1 << ',' << g_route[current].input << ",watch,0,,ok,hitstop ends on frame "
+			<< cancel + 1 << " and P1 is free on frame " << free + 1 << ",," << -1 << '\n';
+		g_csv.flush();
+		++g_trials;
+		StartTrial();
+	}
+
 	// Moves the top step to its next try: a later wait, then, for a dash attack, the dash one
 	// more frame ahead. False when there is none.
 	bool NextTry(bool dropped)
@@ -1254,18 +1357,16 @@ namespace
 		int limit = lastGap;
 		if (g_varying && current == g_varyStep)
 		{
-			const int most = FirstGap(current, level.lead, level.lastHit) + kVaryWaits;
+			const int most = EarliestGap(current, level, level.lead) + kVaryWaits;
 			if (most < limit) limit = most;
 		}
 		// Once the combo has dropped before the press, later waits are no use either.
-		if (!dropped && level.gap < limit)
-		{
-			++level.gap;
-			return true;
-		}
+		if (NextWait(level, limit, dropped)) return true;
 		if (!g_route[current].dashAttack || level.lead >= kMaxDashLead) return false;
 		++level.lead;
-		level.gap = FirstGap(current, level.lead, level.lastHit);
+		level.backFrom = level.backTo = -1;
+		level.back = false;
+		level.gap = EarliestGap(current, level, level.lead);
 		return true;
 	}
 
@@ -1494,9 +1595,10 @@ namespace
 			// Past the end of the opponent's hitstun no later press can work.
 			const bool over = !works && (reason == "combo dropped"
 				|| (g_phase != Phase::Saved && TooLate(current, action)));
-			if (!over && level.gap < g_maxGap)
+			// A few frames before P1 is free, in case the game buffers the press.
+			SkipToFree(current, level, works, reason, action, 5);
+			if (NextWait(level, g_maxGap, over))
 			{
-				++level.gap;
 				StartTrial();
 				return;
 			}
@@ -1507,6 +1609,7 @@ namespace
 
 		const bool last = current + 1 == g_route.size();
 		if (!works && g_phase != Phase::Saved) KeepColumn(current, action, reason);
+		SkipToFree(current, level, works, reason, action, 0);
 		if (g_varying && current == g_varyStep)
 		{
 			if (works && !duplicate && !last)
@@ -1653,7 +1756,7 @@ void ComboHunt::OnGameFrame()
 		Record(TasManager::Instance().GetCursor());
 		Trace(TasManager::Instance().GetCursor());
 	}
-	if (g_phase != Phase::Running && g_phase != Phase::Probing) return;
+	if (g_phase != Phase::Running && g_phase != Phase::Probing && g_phase != Phase::Watching) return;
 	Record(TasManager::Instance().GetCursor());
 	Trace(TasManager::Instance().GetCursor());
 }
@@ -1702,6 +1805,11 @@ void ComboHunt::Update()
 	{
 		if (!tas.SaveCheckpoint()) Finish("Stopped: could not save the step's savestate.");
 		else StartTrial();
+		return;
+	}
+	if (g_phase == Phase::Watching)
+	{
+		FinishWatch();
 		return;
 	}
 	if (g_phase == Phase::Probing)

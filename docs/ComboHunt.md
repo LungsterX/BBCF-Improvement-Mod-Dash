@@ -80,6 +80,16 @@ Tries start from a savestate taken after the chosen steps, and end as soon as th
 setting, earlier moves and build are not played again. Counter hit is not detected: clear the saved
 results after changing it.
 
+## Which frames are tried
+
+With "Stop at first full route", an attack that follows an attack is not tried on every frame. The hunt
+first plays on without pressing anything (one attempt, "watch" in the results) to see where the hit's
+hitstop ends and where P1 can act again. It tries the last hitstop frame, which is the earliest cancel;
+if nothing comes out, it goes to the first free frame (5 frames earlier for the rhythm chart, for buffered
+presses) and only tries the frames in between if the rest fails. Presses during the hitstop are not tried
+one by one: the chart counts them as the cancel. The cancel list is not read; the try itself shows
+whether the move cancels. Jumps, dashes on their own and "every route" searches work as before.
+
 ## Rhythm chart
 
 When the search ends with a route, `chart.txt` is written: for each move, every situation the previous
