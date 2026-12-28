@@ -66,6 +66,8 @@ namespace
 		bool probed = false;        // movement step: the earliest moment has been looked for
 		int lastHit = -1;           // frame the latest earlier step hit on
 		std::map<std::pair<int, int>, int> hits;    // hit frame, lead -> first wait that gave it
+		int ok = 0;                 // timings that worked, duplicates included
+		std::map<std::pair<int, int>, int> hitAt;   // gap, lead -> hit frame
 	};
 
 	enum class Phase { Idle, WaitingForBase, Positioning, Probing, Running, Saved };
@@ -141,6 +143,17 @@ namespace
 	std::vector<std::vector<MapState>> g_states;
 	size_t g_mapState = 0;
 	std::vector<std::string> g_firstNames;   // the move each step of the found route did
+
+	// Every complete route of the last hunt, for all_routes_<time>.xlsx and for drawing.
+	struct RouteRow { std::vector<int> waits, leads, hits, slack; };
+	constexpr size_t kMaxRows = 20000;
+	std::vector<RouteRow> g_allRoutes;
+	bool g_routesUnsaved = false;
+	std::wstring g_allRoutesPath;
+	char g_drawText[128] = "1";
+	bool g_drawing = false;
+	std::vector<size_t> g_drawList;
+	size_t g_drawAt = 0;
 	std::string g_summary;
 
 	// The frame recorder: every played frame of both characters, as data for a simulator.
@@ -404,6 +417,57 @@ namespace
 		return key;
 	}
 
+	int InputFrames(size_t step, int lead);
+
+	// One row per route: for each step its wait, dash timing, press and hit frames, and how many
+	// timings of that step connect from the same earlier ones (only known when every route is searched).
+	void WriteAllRoutes()
+	{
+		std::vector<std::vector<ComboSheet::Cell>> columns;
+		auto column = [&](const std::string& title)
+		{
+			columns.push_back({ { title, ComboSheet::White } });
+			return columns.size() - 1;
+		};
+		auto put = [&](size_t at, const std::string& text) { columns[at].push_back({ text, ComboSheet::White }); };
+		const size_t number = column("Route"), tightest = column("Tightest slack"), waits = column("Total wait");
+		struct Columns { size_t wait, dash, press, hit, slack; };
+		std::vector<Columns> steps;
+		for (size_t i = 0; i < g_route.size(); ++i)
+		{
+			const std::string name = std::to_string(i + 1) + ". " + g_route[i].label + " ";
+			Columns c = {};
+			c.wait = column(name + "wait");
+			if (g_route[i].dashAttack) c.dash = column(name + "dash early");
+			c.press = column(name + "press");
+			c.hit = column(name + "hit");
+			c.slack = column(name + "slack");
+			steps.push_back(c);
+		}
+		for (size_t r = 0; r < g_allRoutes.size(); ++r)
+		{
+			const RouteRow& row = g_allRoutes[r];
+			int press = 0, total = 0, least = 0;
+			for (size_t i = 0; i < row.waits.size(); ++i)
+			{
+				press += row.waits[i] + InputFrames(i, row.leads[i]);
+				total += row.waits[i];
+				put(steps[i].wait, std::to_string(row.waits[i]));
+				if (g_route[i].dashAttack) put(steps[i].dash, std::to_string(row.leads[i]));
+				put(steps[i].press, std::to_string(press));
+				put(steps[i].hit, row.hits[i] < 0 ? "-" : std::to_string(row.hits[i]));
+				put(steps[i].slack, row.slack[i] > 0 ? std::to_string(row.slack[i]) : "not swept");
+				// The first move has nothing to be late for.
+				if (i > 0 && row.slack[i] > 0 && (least == 0 || row.slack[i] < least)) least = row.slack[i];
+			}
+			put(number, std::to_string(r + 1));
+			put(tightest, least ? std::to_string(least) : "not swept");
+			put(waits, std::to_string(total));
+		}
+		if (!ComboSheet::Write(g_allRoutesPath, columns, 16))
+			g_status += " The route list could not be written.";
+	}
+
 	void Finish(const std::string& status)
 	{
 		g_status = status;
@@ -416,6 +480,9 @@ namespace
 		if (!g_columns.empty() && !ComboSheet::Write(g_sheetPath, g_columns))
 			g_status += " The spreadsheet could not be written.";
 		g_columns.clear();
+		if (g_routesUnsaved) WriteAllRoutes();
+		g_routesUnsaved = false;
+		g_drawing = false;
 		g_varying = false;
 		g_mapping = false;
 		EndCheck();
@@ -704,7 +771,7 @@ namespace
 		g_key = Key(current, probe ? "probe" + std::to_string(g_maxGap)
 			: WaitText(g_levels[current].gap, g_levels[current].lead));
 
-		if (g_reuse && g_saved.count(g_key))
+		if (g_reuse && !g_drawing && g_saved.count(g_key))
 		{
 			g_phase = Phase::Saved;
 			return;
@@ -1033,6 +1100,22 @@ namespace
 		for (size_t i = 0; i < g_chosen.size(); ++i) g_routesCsv << WaitText(g_chosen[i], g_leads[i]) << ' ';
 		g_routesCsv << WaitText(lastWait, lastLead) << '\n';
 		g_routesCsv.flush();
+		if (!g_check && g_allRoutes.size() < kMaxRows && g_levels.size() == g_route.size())
+		{
+			RouteRow row;
+			row.waits = g_chosen;
+			row.waits.push_back(lastWait);
+			row.leads = g_leads;
+			row.leads.push_back(lastLead);
+			for (size_t i = 0; i < g_levels.size(); ++i)
+			{
+				const auto hit = g_levels[i].hitAt.find({ row.waits[i], row.leads[i] });
+				row.hits.push_back(hit == g_levels[i].hitAt.end() || !g_route[i].mustHit ? -1 : hit->second);
+				row.slack.push_back(g_stopAtFirst ? 0 : g_levels[i].ok);
+			}
+			g_allRoutes.push_back(row);
+			g_routesUnsaved = true;
+		}
 		++g_routes;
 	}
 
@@ -1170,10 +1253,76 @@ namespace
 		StartTrial();
 	}
 
+	// Plays one route of the list again, to draw it frame by frame.
+	void DrawNext()
+	{
+		if (g_drawAt >= g_drawList.size())
+		{
+			Finish("Drew " + std::to_string(g_drawList.size()) + " routes.");
+			return;
+		}
+		const RouteRow& row = g_allRoutes[g_drawList[g_drawAt]];
+		g_chosen.assign(row.waits.begin(), row.waits.end() - 1);
+		g_leads.assign(row.leads.begin(), row.leads.end() - 1);
+		g_levels.assign(row.waits.size(), Level());
+		g_levels.back().gap = row.waits.back();
+		g_levels.back().lead = row.leads.back();
+		g_levels.back().probed = true;
+		EnterLevel();
+	}
+
+	void DrawRoutes()
+	{
+		TasManager& tas = TasManager::Instance();
+		CharData* p1 = g_interfaces.player1.GetData();
+		if (!tas.IsActive() || !p1 || !g_interfaces.player2.GetData())
+		{
+			g_status = "Open TAS mode in a training match first.";
+			return;
+		}
+		if (p1->facingLeft)
+		{
+			g_status = "Put P1 on the left, facing right.";
+			return;
+		}
+		g_drawList.clear();
+		std::string text = g_drawText;
+		for (char& c : text) if (c < '0' || c > '9') c = ' ';
+		std::istringstream numbers(text);
+		for (size_t n = 0; numbers >> n && g_drawList.size() < 50;)
+			if (n >= 1 && n <= g_allRoutes.size()) g_drawList.push_back(n - 1);
+		if (g_drawList.empty())
+		{
+			g_status = "Type route numbers from the all_routes file, such as 1, 5, 12.";
+			return;
+		}
+		if (!tas.SaveBaseSnapshot())
+		{
+			g_status = "Stopped: " + tas.GetError();
+			return;
+		}
+		g_drawing = true;
+		g_drawAt = 0;
+		g_checkpoint = 0;
+		g_columns.clear();
+		g_sheetPath = Folder() + L"drawn_" + std::to_wstring(std::time(nullptr)) + L".xlsx";
+		g_status = "Drawing routes...";
+		g_phase = Phase::WaitingForBase;
+	}
+
 	void Advance()
 	{
 		const size_t current = g_levels.size() - 1;
 		Level& level = g_levels[current];
+		if (g_drawing)
+		{
+			std::vector<ComboSheet::Cell> column = Column(current, g_names[current], true);
+			column.insert(column.begin(), { "Route " + std::to_string(g_drawList[g_drawAt] + 1), ComboSheet::White });
+			g_columns.push_back(column);
+			++g_drawAt;
+			DrawNext();
+			return;
+		}
 		Verdict v;
 		if (g_phase == Phase::Saved)
 		{
@@ -1199,6 +1348,11 @@ namespace
 		}
 		++g_trials;
 		if (works) g_names[current] = action;
+		if (works && !g_mapping)
+		{
+			++level.ok;
+			level.hitAt[{ level.gap, level.lead }] = hitFrame;
+		}
 
 		// A wait that hits on the same frame as an earlier one leaves the same situation behind,
 		// so the later steps are not searched again for it.
@@ -1300,6 +1454,8 @@ namespace
 			g_status = "Put P1 on the left, facing right.";
 			return;
 		}
+		g_allRoutes.clear();
+		g_routesUnsaved = false;
 		if (!LoadRoute()) return;
 		// Parsed once per character; an empty list only means nothing is cut early.
 		if (g_scriptsChar != p1->charIndex || g_scripts.empty())
@@ -1354,6 +1510,7 @@ namespace
 		g_columns.clear();
 		g_columnKinds.clear();
 		g_sheetPath = Folder() + L"sheet_" + std::to_wstring(std::time(nullptr)) + L".xlsx";
+		g_allRoutesPath = Folder() + L"all_routes_" + std::to_wstring(std::time(nullptr)) + L".xlsx";
 		if (g_vary)
 		{
 			g_varyCsv.open(Folder() + L"variations_" + stamp);
@@ -1417,6 +1574,7 @@ void ComboHunt::Update()
 	if (g_phase == Phase::WaitingForBase)
 	{
 		if (!tas.HasBaseSnapshot()) Finish("The start position could not be saved.");
+		else if (g_drawing) DrawNext();
 		else EnterLevel();
 		return;
 	}
@@ -1540,6 +1698,11 @@ void ComboHunt::DrawSection()
 				ComboCopy::StartHunt({ g_maxGap, g_crouching, g_stopAtFirst, g_skipDuplicates, g_turbo, g_reuse, g_record, g_vary });
 			}
 			else Start();
+		}
+		if (!g_allRoutes.empty())
+		{
+			ImGui::InputText("Route numbers to draw", g_drawText, sizeof(g_drawText));
+			if (ImGui::Button("Draw these routes")) DrawRoutes();
 		}
 		ComboRhythm::DrawButton();
 		ComboCopy::Draw(g_crouching);

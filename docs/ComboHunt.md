@@ -102,6 +102,18 @@ To revisit if it causes trouble: a crouching normal can be input on the same fra
 dash cannot be buffered at that point, `Dash + 3C` may be impossible by hand, while `Dash`, then `3C`
 one frame later works.
 
+## All routes
+
+`all_routes_<time>.xlsx` has one row per complete route (up to 20,000): for each move its wait, dash
+timing, press frame, hit frame and slack. Slack is how many timings of that move connect after the same
+earlier ones; "Tightest slack" is the smallest in the route, so sort it largest first for the most
+forgiving routes. To get every route, untick "Stop at first full route"; otherwise there is one row and
+slack reads "not swept". "Skip duplicate timings" lists one of the timings that connect on the same frame.
+
+To see routes frame by frame, type their numbers in "Route numbers to draw" (up to 50), start from the
+same position as the hunt and press "Draw these routes": each becomes a column of `drawn_<time>.xlsx`.
+The list is kept until the next hunt or game restart, and only for a hunt run in this game.
+
 ## Second copy test (stage 1 of parallel copies, untested in game)
 
 In training, at the start position, open "Combo hunt":

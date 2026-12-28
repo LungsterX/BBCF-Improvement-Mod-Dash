@@ -13,5 +13,5 @@ namespace ComboSheet
 		Color color;
 	};
 	// One inner vector per column, top row first.
-	bool Write(const std::wstring& path, const std::vector<std::vector<Cell>>& columns);
+	bool Write(const std::wstring& path, const std::vector<std::vector<Cell>>& columns, int width = 34);
 }

@@ -83,7 +83,7 @@ namespace
 	}
 }
 
-bool ComboSheet::Write(const std::wstring& path, const std::vector<std::vector<Cell>>& columns)
+bool ComboSheet::Write(const std::wstring& path, const std::vector<std::vector<Cell>>& columns, int width)
 {
 	const std::string head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
 	const std::string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -107,7 +107,7 @@ bool ComboSheet::Write(const std::wstring& path, const std::vector<std::vector<C
 	for (const auto& column : columns) if (column.size() > rows) rows = column.size();
 	std::string sheet = head + "<worksheet xmlns=\"" + main + "\">";
 	if (!columns.empty())
-		sheet += "<cols><col min=\"1\" max=\"" + std::to_string(columns.size()) + "\" width=\"34\" customWidth=\"1\"/></cols>";
+		sheet += "<cols><col min=\"1\" max=\"" + std::to_string(columns.size()) + "\" width=\"" + std::to_string(width) + "\" customWidth=\"1\"/></cols>";
 	sheet += "<sheetData>";
 	for (size_t r = 0; r < rows; ++r)
 	{
@@ -117,8 +117,11 @@ bool ComboSheet::Write(const std::wstring& path, const std::vector<std::vector<C
 		{
 			if (r >= columns[c].size()) continue;
 			const Cell& cell = columns[c][r];
-			sheet += "<c r=\"" + ColumnName(c) + row + "\" s=\"" + std::to_string(static_cast<int>(cell.color))
-				+ "\" t=\"inlineStr\"><is><t>" + Escape(cell.text) + "</t></is></c>";
+			sheet += "<c r=\"" + ColumnName(c) + row + "\" s=\"" + std::to_string(static_cast<int>(cell.color));
+			// Whole numbers are stored as numbers, so the sheet sorts them as such.
+			if (!cell.text.empty() && cell.text.size() < 10 && cell.text.find_first_not_of("0123456789") == std::string::npos)
+				sheet += "\"><v>" + cell.text + "</v></c>";
+			else sheet += "\" t=\"inlineStr\"><is><t>" + Escape(cell.text) + "</t></is></c>";
 		}
 		sheet += "</row>";
 	}
