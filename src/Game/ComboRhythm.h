@@ -1,7 +1,7 @@
 #pragma once
 
-// Rhythm practice for a combo hunt chart (BBCF_IM\\ComboHunt\\chart.txt): six button lanes,
-// notes falling to a hit line, each press judged against the frames the hunt saw working.
+// Rhythm practice for a combo hunt chart (BBCF_IM\\ComboHunt\\chart.txt): six button lanes and one for movement,
+// notes falling to a hit line, each press judged by what the game then does, against the hunt's map of working presses.
 namespace ComboRhythm
 {
 	// Game thread, once per battle frame: reads P1's buttons and judges them.

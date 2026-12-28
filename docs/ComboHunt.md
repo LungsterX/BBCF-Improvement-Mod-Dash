@@ -80,9 +80,27 @@ Tries start from a savestate taken after the chosen steps, and end as soon as th
 setting, earlier moves and build are not played again. Counter hit is not detected: clear the saved
 results after changing it.
 
-When the search ends with a route, every wait of each of its moves is tried once more and written to
-`chart.txt`. "Rhythm practice" (in the Combo hunt panel; it leaves TAS mode) plays that chart. Each window
-is only known to make that move work; it does not promise the rest of the route.
+## Rhythm chart
+
+When the search ends with a route, `chart.txt` is written: for each move, every situation the previous
+move can leave (named by the frame it connects on) and every press frame that works from it. At most
+24 situations per move are mapped, plus the route's own. Two tries that connect on the same frame are
+assumed to leave the same situation. Dash steps are mapped with the route's dash timing only.
+
+"Rhythm practice" (in the Combo hunt panel; it leaves TAS mode) plays the chart. Jumps and dashes use
+the "Move" lane. A motion is one note, timed on its button. The number is how many frames early (-) or
+late (+) the press was; the color is what the game then did, and later notes move with you.
+
+| Color | Meaning |
+|---|---|
+| Green | connects on the same frame as the route |
+| Dark green | connects on another frame, no later window gets smaller |
+| Yellow | a later window gets smaller |
+| Red | another move came out, the move missed, or the combo cannot be finished |
+
+To revisit if it causes trouble: a crouching normal can be input on the same frame as a dash, but if the
+dash cannot be buffered at that point, `Dash + 3C` may be impossible by hand, while `Dash`, then `3C`
+one frame later works.
 
 ## Second copy test (stage 1 of parallel copies, untested in game)
 

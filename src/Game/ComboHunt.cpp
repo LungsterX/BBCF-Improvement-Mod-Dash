@@ -126,7 +126,21 @@ namespace
 	std::vector<int> g_firstLeads;
 	bool g_mapping = false;
 	size_t g_mapStep = 0;
-	std::vector<std::vector<std::pair<int, int>>> g_windows;   // per step: press frame, hit frame
+	// One press that worked, from one situation: the frame it connects (or the movement starts)
+	// on, and the situation it leaves for the next step. -1: none, -2: not mapped.
+	struct Press { int press, result, child; };
+	// A situation a step can start from, named by the previous step's result.
+	struct MapState
+	{
+		int at = -1;
+		std::vector<int> chosen, leads;
+		int lastHit = -1;
+		std::vector<Press> presses;
+	};
+	constexpr int kMaxStates = 24;   // situations mapped per step, besides the route's own
+	std::vector<std::vector<MapState>> g_states;
+	size_t g_mapState = 0;
+	std::vector<std::string> g_firstNames;   // the move each step of the found route did
 	std::string g_summary;
 
 	// The frame recorder: every played frame of both characters, as data for a simulator.
@@ -770,6 +784,20 @@ namespace
 			if (step.dashAttack && (s.action.find("Dash") != std::string::npos || s.action.find("Walk") != std::string::npos))
 				continue;
 			if (!step.expect.empty() && s.action.find(step.expect) == std::string::npos) continue;
+			// After a jump step the jump has to come out first: an early button can cancel
+			// into another attack instead.
+			if (index > 0 && g_route[index - 1].expect == "Jump" && step.expect != "Jump")
+			{
+				bool jumped = false;
+				for (int j = ChosenFrames(); j <= f && !jumped; ++j)
+					jumped = g_samples[j].valid && g_samples[j].action.find("Jump") != std::string::npos;
+				if (!jumped)
+				{
+					*action = s.action;
+					*reason = "jump did not come out";
+					return false;
+				}
+			}
 			started = f;
 			*action = s.action;
 			break;
@@ -805,47 +833,100 @@ namespace
 		return false;
 	}
 
+	// The frame the found route presses a step's attack on.
+	int RoutePress(size_t step)
+	{
+		int press = 0;
+		for (size_t i = 0; i <= step; ++i) press += g_firstRoute[i] + InputFrames(i, g_firstLeads[i]);
+		return press - 1;
+	}
+
+	// The chart: the route's steps, then every mapped situation with the presses that work in it.
 	void WriteChart()
 	{
 		std::ofstream out(Folder() + (g_check ? L"check_chart.txt" : L"chart.txt"));
-		int press = 0;
+		out << "chart2\n";
+		int situations = 0;
 		for (size_t i = 0; i < g_route.size(); ++i)
 		{
+			const Step& step = g_route[i];
 			const int lead = g_firstLeads[i];
-			press += g_firstRoute[i] + InputFrames(i, lead);
 			std::vector<uint16_t> parsed;
-			if (lead > 0)
-			{
-				// The dash is a press of its own, ahead of the attack.
-				TasManager::TryParseCommand(g_route[i].dash, &parsed);
-				const int at = press - InputFrames(i, lead);
-				out << "Dash|" << (parsed.back() & 0x3F0) << '|' << at << "|-1|" << at << ":-1,\n";
-			}
-			TasManager::TryParseCommand(g_route[i].input, &parsed);
-			const int buttons = parsed.back() & 0x3F0;
-			int routeHit = -1;
-			for (const auto& w : g_windows[i])
-				if (w.first == press - 1) routeHit = w.second;
-			out << g_route[i].input << '|' << buttons << '|' << press - 1 << '|' << routeHit << '|';
-			for (const auto& w : g_windows[i]) out << w.first << ':' << w.second << ',';
-			out << '\n';
+			TasManager::TryParseCommand(lead > 0 ? step.attack : step.input, &parsed);
+			const char kind = step.mustHit ? 'A' : step.expect == "Jump" ? 'J' : 'D';
+			// step|index|label|buttons|kind|route press|dash frames ahead|move name
+			out << "step|" << i << '|' << step.label << '|' << (parsed.back() & 0x3F0) << '|' << kind << '|'
+				<< RoutePress(i) << '|' << lead << '|' << (i < g_firstNames.size() ? g_firstNames[i] : std::string()) << '\n';
 		}
-		Finish(g_summary + " Rhythm chart saved.");
+		// The first move is where the chart's clock starts.
+		out << "first|" << (g_firstLastHits.size() > 1 ? g_firstLastHits[1] : -1) << '\n';
+		for (size_t i = 1; i < g_states.size(); ++i)
+			for (size_t n = 0; n < g_states[i].size(); ++n)
+			{
+				// state|step|index|previous result|press:result:next,...
+				out << "state|" << i << '|' << n << '|' << g_states[i][n].at << '|';
+				for (const Press& p : g_states[i][n].presses) out << p.press << ':' << p.result << ':' << p.child << ',';
+				out << '\n';
+				++situations;
+			}
+		Finish(g_summary + " Rhythm chart saved (" + std::to_string(situations) + " situations).");
 	}
 
-	// Tries every wait of one step of the found route, the earlier ones as in the route.
+	// A press that worked while mapping: note it, and keep the situation it leads to.
+	void MapPress(size_t current, const Level& level, const std::string& action, int hitFrame)
+	{
+		const bool mustHit = g_route[current].mustHit;
+		int result = hitFrame;
+		if (!mustHit)
+		{
+			// A movement: the frame it starts on. Saved results keep no frames.
+			result = g_pressFrame;
+			for (int f = g_pressFrame + 1; f < static_cast<int>(g_samples.size()); ++f)
+				if (g_samples[f].valid && g_samples[f].action == action) { result = f; break; }
+		}
+		int child = -1;
+		if (current + 1 < g_route.size())
+		{
+			std::vector<MapState>& next = g_states[current + 1];
+			for (size_t n = 0; n < next.size() && child < 0; ++n)
+				if (next[n].at == result) child = static_cast<int>(n);
+			if (child < 0 && (static_cast<int>(next.size()) < kMaxStates || g_pressFrame == RoutePress(current)))
+			{
+				MapState state;
+				state.at = result;
+				state.chosen = g_chosen;
+				state.chosen.push_back(level.gap);
+				state.leads = g_leads;
+				state.leads.push_back(level.lead);
+				state.lastHit = mustHit ? hitFrame : level.lastHit;
+				child = static_cast<int>(next.size());
+				next.push_back(state);
+			}
+			if (child < 0) child = -2;
+		}
+		g_states[current][g_mapState].presses.push_back({ g_pressFrame, result, child });
+	}
+
+	// Tries every press of one step from one situation.
 	void MapStep()
 	{
-		if (g_mapStep >= g_route.size())
+		while (g_mapStep < g_states.size() && g_mapState >= g_states[g_mapStep].size())
+		{
+			++g_mapStep;
+			g_mapState = 0;
+		}
+		if (g_mapStep >= g_states.size())
 		{
 			WriteChart();
 			return;
 		}
-		g_chosen.assign(g_firstRoute.begin(), g_firstRoute.begin() + g_mapStep);
-		g_leads.assign(g_firstLeads.begin(), g_firstLeads.begin() + g_mapStep);
+		const MapState& state = g_states[g_mapStep][g_mapState];
+		g_chosen = state.chosen;
+		g_leads = state.leads;
 		g_levels.assign(g_mapStep + 1, Level());
 		g_levels.back().probed = true;
 		g_levels.back().lead = g_firstLeads[g_mapStep];
+		g_levels.back().lastHit = state.lastHit;
 		EnterLevel();
 	}
 
@@ -853,10 +934,18 @@ namespace
 	{
 		g_varying = false;
 		g_mapping = true;
-		g_windows.assign(g_route.size(), {});
-		// The first move is where the chart's clock starts.
-		g_windows[0].push_back({ g_firstRoute[0] + InputFrames(0, g_firstLeads[0]) - 1, -1 });
+		g_states.assign(g_route.size(), {});
+		if (g_route.size() > 1)
+		{
+			MapState state;
+			state.at = g_firstLastHits[1];
+			state.chosen.assign(1, g_firstRoute[0]);
+			state.leads.assign(1, g_firstLeads[0]);
+			state.lastHit = g_firstLastHits[1];
+			g_states[1].push_back(state);
+		}
 		g_mapStep = 1;
+		g_mapState = 0;
 		MapStep();
 	}
 
@@ -937,6 +1026,7 @@ namespace
 			g_firstRoute.push_back(lastWait);
 			g_firstLeads = g_leads;
 			g_firstLeads.push_back(lastLead);
+			g_firstNames = g_names;
 			g_firstLastHits.clear();
 			for (const Level& level : g_levels) g_firstLastHits.push_back(level.lastHit);
 		}
@@ -1099,7 +1189,14 @@ namespace
 		std::string reason = v.reason;
 		const std::string action = v.action;
 		const int hitFrame = v.hit;
-		const bool works = v.works;
+		bool works = v.works;
+		// Once a route is known, another move that happens to hit is not a success.
+		if (works && (g_mapping || g_varying) && current < g_firstNames.size()
+			&& !g_firstNames[current].empty() && action != g_firstNames[current])
+		{
+			works = false;
+			reason = "wrong move";
+		}
 		++g_trials;
 		if (works) g_names[current] = action;
 
@@ -1122,14 +1219,17 @@ namespace
 
 		if (g_mapping)
 		{
-			if (works) g_windows[current].push_back({ g_pressFrame, hitFrame });
-			if (level.gap < g_maxGap)
+			if (works) MapPress(current, level, action, hitFrame);
+			// Past the end of the opponent's hitstun no later press can work.
+			const bool over = !works && (reason == "combo dropped"
+				|| (g_phase != Phase::Saved && TooLate(current, action)));
+			if (!over && level.gap < g_maxGap)
 			{
 				++level.gap;
 				StartTrial();
 				return;
 			}
-			++g_mapStep;
+			++g_mapState;
 			MapStep();
 			return;
 		}
@@ -1452,7 +1552,8 @@ void ComboHunt::DrawSection()
 			Cancel();
 		}
 		ImGui::Text("Full routes found: %d", g_routes);
-		if (g_mapping) ImGui::Text("Mapping the windows for the rhythm chart...");
+		if (g_mapping) ImGui::Text("Mapping the rhythm chart: step %d of %d, situation %d.", static_cast<int>(g_mapStep) + 1,
+			static_cast<int>(g_route.size()), static_cast<int>(g_mapState) + 1);
 		if (g_varying) ImGui::Text("Every timing of step %d: %d work, %d do not",
 			static_cast<int>(g_varyStep) + 1, g_varyWorks, g_varyFails);
 		ImGui::Text("Step %d of %d, wait %d, dash %d ahead, %d tries so far",
