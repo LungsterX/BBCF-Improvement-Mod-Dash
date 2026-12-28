@@ -20,9 +20,9 @@ namespace ComboHunt
 	struct HuntSettings
 	{
 		int maxGap;
-		bool crouching, stopAtFirst, skipDuplicates, turbo, reuse, record;
+		bool crouching, stopAtFirst, skipDuplicates, turbo, reuse, record, vary;
 	};
-	// Starts a hunt of route.txt with these settings (the second copy).
+	// Starts a hunt of the typed route (combo.txt) with these settings (the second copy).
 	void StartWith(const HuntSettings& settings);
 	// The fixed check route (5B > 5C > 3C) with fixed settings, to compare two games.
 	void StartCheck(bool crouching);

@@ -4,16 +4,20 @@
 #include "Core/utils.h"
 #include "Game/ComboCopy.h"
 #include "Game/ComboRhythm.h"
+#include "Game/ComboSheet.h"
+#include "Game/Scr/ScrStateReader.h"
 #include "Game/TasManager.h"
 #include "Hooks/hooks_bbcf.h"
 
 #include <imgui.h>
 
 #include <Windows.h>
+#include <cctype>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -24,6 +28,11 @@ namespace
 	constexpr int kTailFrames = 90;
 	// Most frames a dash is pressed ahead of its attack when the same frame does not work.
 	constexpr int kMaxDashLead = 8;
+	// "Try every timing": frames of delay tried for each step, and the tries one timing may take
+	// to finish the combo before it is left unsettled.
+	constexpr int kVaryWaits = 10;
+	constexpr int kVaryTries = 400;
+	constexpr size_t kSheetColumns = 200;
 
 	struct Step
 	{
@@ -35,6 +44,7 @@ namespace
 		std::string attack;        // dashAttack: the attack alone
 		std::string dash;          // dashAttack: the dash alone, such as 5sp
 		std::string between;       // dashAttack: held between an earlier dash and the attack
+		std::string label;         // the move as typed
 	};
 
 	struct Sample
@@ -43,6 +53,7 @@ namespace
 		std::string action;
 		int hitstun = 0;
 		int hits = 0;
+		bool stunned = false;   // the opponent cannot act: hitstun left, or frozen
 	};
 
 	// The search state of one step: every gap is tried, then the working ones are followed.
@@ -76,7 +87,22 @@ namespace
 	std::vector<Sample> g_samples;  // by movie frame
 	std::ofstream g_csv;
 	std::string g_status = "Idle.";
-	int g_maxGap = 40;
+	int g_maxGap = 120;
+	char g_combo[1024] = "";
+	bool g_comboLoaded = false;
+
+	bool g_vary = false;            // after a route is found, try every timing of every step
+	bool g_varying = false;
+	size_t g_varyStep = 0;
+	int g_varyStart = 0;            // tries made when the timing under test started
+	int g_varyWorks = 0, g_varyFails = 0;
+	std::ofstream g_varyCsv;
+	std::vector<int> g_firstLastHits;
+
+	// The frame-by-frame spreadsheet: the route and one column for each kind of dead end.
+	std::vector<std::vector<ComboSheet::Cell>> g_columns;
+	std::set<std::string> g_columnKinds;
+	std::wstring g_sheetPath;
 	bool g_crouching = false;
 	int g_trials = 0;
 	int g_pressFrame = 0;
@@ -108,11 +134,15 @@ namespace
 	std::ofstream g_trace;
 	int g_run = 0;                  // playbacks written to the trace
 
+	std::vector<scrState*> g_scripts;   // P1's moves as the game's scripts describe them
+	int g_scriptsChar = -1;
+
 	// The check run uses its own settings and chart; the user's settings come back after it.
 	bool g_check = false;
 	int g_keptMaxGap = 40;
 	bool g_keptCrouching = false, g_keptStopAtFirst = true, g_keptSkip = true, g_keptTurbo = false, g_keptReuse = false;
 	bool g_keptRecord = false;
+	bool g_keptVary = false;
 
 	void EndCheck()
 	{
@@ -125,6 +155,7 @@ namespace
 		g_turbo = g_keptTurbo;
 		g_reuse = g_keptReuse;
 		g_record = g_keptRecord;
+		g_vary = g_keptVary;
 	}
 
 	std::wstring Folder()
@@ -142,90 +173,127 @@ namespace
 		return std::string(raw, strnlen(raw, sizeof(raw)));
 	}
 
-	// route.txt: one step per line, input|filler|hit or move|expected name (optional)
+	// The route as typed in the panel, kept in combo.txt.
+	const char* const kDefaultCombo =
+		"6B > j.214C > dash 2B > 5C > sj9 > j.C > j.2C > j9 > j.2C > j.C > j.D > dash 22C > "
+		"6B > j.214C > dash 3C > 214B > ~C";
+
+	void LoadCombo()
+	{
+		if (g_comboLoaded) return;
+		g_comboLoaded = true;
+		std::string line;
+		std::ifstream in(Folder() + L"combo.txt");
+		if (!std::getline(in, line) || line.empty()) line = kDefaultCombo;
+		if (!line.empty() && line.back() == '\r') line.pop_back();
+		snprintf(g_combo, sizeof(g_combo), "%s", line.c_str());
+	}
+
+	void SaveCombo()
+	{
+		std::ofstream out(Folder() + L"combo.txt");
+		out << g_combo << '\n';
+	}
+
+	std::string Trim(const std::string& text)
+	{
+		const size_t first = text.find_first_not_of(" \t\r\n");
+		if (first == std::string::npos) return std::string();
+		return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+	}
+
+	// One move as a player writes it (j.2C, sj9, jc, 22C, ~C) as a step of inputs.
+	bool ParseMove(std::string move, Step* step)
+	{
+		step->label = move;
+		step->filler = "5";
+		std::string lower = move;
+		for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		const bool jump = lower == "jc" || (lower.size() == 2 && lower[0] == 'j' && lower[1] >= '7' && lower[1] <= '9');
+		const bool superJump = lower.size() == 3 && lower.compare(0, 2, "sj") == 0 && lower[2] >= '7' && lower[2] <= '9';
+		if (jump || superJump)
+		{
+			// Dashes are forced through the Dash Button bit; jumps are plain directions.
+			const std::string direction(1, lower == "jc" ? '9' : lower.back());
+			step->input = superJump ? "2" + direction : direction;
+			step->mustHit = false;
+			step->expect = "Jump";
+			return true;
+		}
+		if (lower.compare(0, 2, "j.") == 0) move = move.substr(2);
+		if (!move.empty() && move[0] == '~') move = "5" + move.substr(1);   // a follow-up button
+		// A doubled direction needs neutral between, or it reads as one held direction.
+		if (move.compare(0, 2, "22") == 0) move = "252" + move.substr(2);
+		step->input = move;
+		std::vector<uint16_t> parsed;
+		return !move.empty() && TasManager::TryParseCommand(move, &parsed);
+	}
+
+	// Moves separated by ">"; "dash X" and "bdash X" are an attack with a dash.
 	bool LoadRoute()
 	{
-		const std::wstring path = Folder() + L"route.txt";
-		if (!std::ifstream(path).good())
-		{
-			std::ofstream out(path);
-			out << "# input|held while waiting|hit or move|part of the move name (optional)\n"
-				<< "6B|5|hit|\n"
-				<< "214C|5|hit|\n"
-				<< "Dash|5|move|Dash\n"
-				<< "3C|6|hit|\n";
-		}
-
 		g_route.clear();
 		if (g_check)
 		{
 			for (const char* input : { "5B", "5C", "3C" })
 			{
 				Step step;
-				step.input = input;
+				step.input = step.label = input;
 				step.filler = "5";
 				g_route.push_back(step);
 			}
 			return true;
 		}
-		std::ifstream in(path);
-		std::string line;
-		while (std::getline(in, line))
+		LoadCombo();
+		std::istringstream moves(g_combo);
+		std::string token;
+		while (std::getline(moves, token, '>'))
 		{
-			if (!line.empty() && line.back() == '\r') line.pop_back();
-			if (line.empty() || line[0] == '#') continue;
-
-			std::istringstream fields(line);
-			Step step;
-			std::string type;
-			std::getline(fields, step.input, '|');
-			std::getline(fields, step.filler, '|');
-			std::getline(fields, type, '|');
-			std::getline(fields, step.expect, '|');
-
-			// Dashes are forced through the Dash Button bit (see DashMacroApply), not pressed as
-			// motions: the bit alone is a forward dash, "spap" a backdash.
+			token = Trim(token);
+			if (token.empty()) continue;
+			std::string lower = token;
+			for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 			std::string dash;
-			if (type == "move")
+			if (lower.compare(0, 5, "dash ") == 0)
 			{
-				if (step.input == "Dash" || step.input == "656" || step.input == "66")
-					dash = DashButtonOnSpecial(0) ? "sp" : "ap";
-				else if (step.input == "BackDash" || step.input == "454" || step.input == "44")
-					dash = "spap";
-				if (!dash.empty()) step.input = "5" + dash;
+				dash = DashButtonOnSpecial(0) ? "sp" : "ap";
+				token = Trim(token.substr(5));
 			}
-
-			std::vector<uint16_t> parsed;
-			if (step.filler.size() != 1 || step.filler[0] < '1' || step.filler[0] > '9' ||
-				(type != "hit" && type != "move") || !TasManager::TryParseCommand(step.input, &parsed))
+			else if (lower.compare(0, 6, "bdash ") == 0)
 			{
-				g_status = "Bad line in route.txt: " + line;
+				dash = "spap";
+				token = Trim(token.substr(6));
+			}
+			Step step;
+			if (!ParseMove(token, &step) || (!dash.empty() && !step.mustHit))
+			{
+				g_status = "Cannot read this move in the route: " + token;
 				return false;
 			}
-			step.mustHit = type == "hit";
-			// An attack after a dash takes the dash with it, on its own frame.
-			if (step.mustHit && !g_route.empty() && !g_route.back().mustHit)
+			if (step.label[0] == '~' && !g_route.empty()) step.label = g_route.back().label + step.label;
+			if (!dash.empty())
 			{
-				const std::string& previous = g_route.back().input;
-				const size_t button = previous.find_first_of("as");
-				if (button != std::string::npos)
-				{
-					step.attack = step.input;
-					step.dash = previous;
-					step.between = step.filler;
-					step.input += previous.substr(button);
-					step.filler = g_route.back().filler;
-					step.dashAttack = true;
-					g_route.pop_back();
-				}
+				// The dash goes on the attack's own frame; earlier only if that never works.
+				step.attack = step.input;
+				step.dash = "5" + dash;
+				step.between = "6";
+				step.input += dash;
+				step.dashAttack = true;
+				step.label = "Dash + " + step.label;
 			}
 			g_route.push_back(step);
 		}
 		if (g_route.empty())
 		{
-			g_status = "route.txt has no steps.";
+			g_status = "The route is empty.";
 			return false;
 		}
+		if (!g_route.front().mustHit)
+		{
+			g_status = "The route has to start with an attack.";
+			return false;
+		}
+		SaveCombo();
 		return true;
 	}
 
@@ -330,6 +398,11 @@ namespace
 		if (g_routesCsv.is_open()) g_routesCsv.close();
 		if (g_savedFile.is_open()) g_savedFile.close();
 		if (g_trace.is_open()) g_trace.close();
+		if (g_varyCsv.is_open()) g_varyCsv.close();
+		if (!g_columns.empty() && !ComboSheet::Write(g_sheetPath, g_columns))
+			g_status += " The spreadsheet could not be written.";
+		g_columns.clear();
+		g_varying = false;
 		g_mapping = false;
 		EndCheck();
 	}
@@ -345,6 +418,78 @@ namespace
 		s.action = ActionName(p1->currentAction);
 		s.hitstun = p2->hitstun;
 		s.hits = p2->hitCount;
+		// A frozen opponent (j.D) stays caught after the hitstun counter has run out.
+		s.stunned = s.hitstun > 0 || ActionName(p2->currentAction).find("CmnActFreeze") != std::string::npos;
+	}
+
+	const scrState* Script(const std::string& action)
+	{
+		for (const scrState* state : g_scripts)
+			if (state && state->name == action) return state;
+		return nullptr;
+	}
+
+	bool Attacks(const scrState& state, size_t from)
+	{
+		for (size_t i = from; i < state.frame_activity_status.size(); ++i)
+			if ((static_cast<int>(state.frame_activity_status[i]) & 0x0F) == static_cast<int>(FrameActivity::Active))
+				return true;
+		return false;
+	}
+
+	// Frames from a move's press to the first frame it can be active on, or -1 when not known.
+	int Startup(const std::string& action)
+	{
+		const scrState* state = Script(action);
+		if (!state) return -1;
+		for (size_t i = 0; i < state->frame_activity_status.size(); ++i)
+			if ((static_cast<int>(state->frame_activity_status[i]) & 0x0F) == static_cast<int>(FrameActivity::Active))
+				return static_cast<int>(i);
+		return -1;
+	}
+
+	// True unless it is certain that no earlier step can hit again after `press`: if one can,
+	// pressing later may let it, and the opponent stays stunned longer.
+	bool EarlierCanStillHit(size_t current, int press)
+	{
+		for (size_t i = 0; i < current; ++i)
+		{
+			const scrState* state = Script(g_names[i]);
+			if (!state) continue;   // a jump or a dash
+			for (const auto& spawned : state->frame_EA_effect_pairs)
+				if (Attacks(spawned.second, 0)) return true;   // a projectile may still be out
+		}
+		const std::string& previous = g_names[current - 1];
+		const scrState* state = Script(previous);
+		if (!state) return true;
+		// Still in the previous move at the press? Then count how far into it, leaving out the
+		// frames frozen by hitstop (the opponent's hitstun does not move on them).
+		if (g_samples[press].action != previous) return false;
+		int elapsed = 0;
+		for (int f = press; f > 0; --f)
+		{
+			const Sample& s = g_samples[f];
+			const Sample& before = g_samples[f - 1];
+			if (!s.valid || !before.valid) return true;
+			if (!(s.stunned && s.hitstun == before.hitstun)) ++elapsed;
+			if (before.action != previous) return Attacks(*state, static_cast<size_t>(elapsed > 0 ? elapsed - 1 : 0));
+		}
+		return true;
+	}
+
+	// No later press of this step can work: even the move's fastest active frame comes after the
+	// opponent is free. Whether it became active in this try does not matter.
+	bool TooLate(size_t current, const std::string& action)
+	{
+		const int startup = Startup(action);
+		if (current == 0 || startup < 0) return false;
+		for (int f = g_checkpoint + 1; f < static_cast<int>(g_samples.size()); ++f)
+		{
+			if (!g_samples[f - 1].valid || !g_samples[f].valid) continue;
+			if (g_samples[f - 1].stunned && !g_samples[f].stunned)
+				return g_pressFrame + startup >= f && !EarlierCanStillHit(current, g_pressFrame);
+		}
+		return false;
 	}
 
 	void TraceCharacter(const CharData* c)
@@ -375,6 +520,94 @@ namespace
 			before += WaitText(g_chosen[i], g_leads[i]) + " ";
 		g_trace << "#run," << ++g_run << ",from," << from << ",earlier_waits," << before << ",input," << p1 << '\n';
 		Trace(from);
+	}
+
+	std::string MoveName(const std::string& action)
+	{
+		for (size_t i = 0; i < g_route.size() && i < g_names.size(); ++i)
+			if (!action.empty() && g_names[i] == action)
+				return g_route[i].dashAttack ? g_route[i].label.substr(7) : g_route[i].label;
+		if (action.find("JumpPre") != std::string::npos) return "Prejump";
+		if (action.find("Jump") != std::string::npos) return "Jump";
+		if (action.find("Dash") != std::string::npos) return action.find("BDash") != std::string::npos ? "Backdash" : "Dash";
+		if (action.find("Walk") != std::string::npos) return "Walk";
+		return action;
+	}
+
+	// One column of the spreadsheet: what each frame of the try that just ran was.
+	std::vector<ComboSheet::Cell> Column(size_t current, const std::string& action, bool route)
+	{
+		std::vector<ComboSheet::Cell> cells;
+		std::string move, phaseName;
+		int moveFrame = 0, phaseCount = 0, hitstop = 0;
+		bool combo = false, dashed = false;
+		for (size_t f = 1; f < g_samples.size(); ++f)
+		{
+			const Sample& s = g_samples[f];
+			const Sample& before = g_samples[f - 1];
+			if (!s.valid) break;
+			if (before.valid && before.stunned && !s.stunned)
+			{
+				cells.push_back({ route ? "Opponent Recovers" : "Combo Dropped (opp: Hitstun 0)", ComboSheet::White });
+				break;
+			}
+			combo = combo || s.stunned;
+			// The opponent's hitstun does not count down during hitstop.
+			const bool frozen = before.valid && s.hitstun > 0 && s.hitstun == before.hitstun && s.action == before.action;
+			// Neutral frames before the first move are not part of the combo.
+			if (cells.empty() && s.action.find("_NEUTRAL") != std::string::npos) continue;
+			const bool started = cells.empty() || !before.valid || s.action != before.action;
+			if (started)
+			{
+				moveFrame = phaseCount = hitstop = 0;
+				phaseName.clear();
+				dashed = before.valid && before.action.find("Dash") != std::string::npos;
+				move = MoveName(s.action);
+				if (s.action == action && current < g_route.size())
+					move = g_route[current].dashAttack ? g_route[current].label.substr(7) : g_route[current].label;
+			}
+			const std::string left = combo && s.hitstun > 0 && s.hitstun <= 3 && f + 3 >= g_samples.size() - kTailFrames
+				? " (Hitstun Left: " + std::to_string(s.hitstun) + ")" : std::string();
+			if (frozen)
+			{
+				cells.push_back({ move + ", Hitstop " + std::to_string(++hitstop) + left, ComboSheet::Hitstop });
+				continue;
+			}
+			hitstop = 0;
+			++moveFrame;
+			const scrState* script = Script(s.action);
+			std::string phase;
+			ComboSheet::Color color = ComboSheet::White;
+			if (s.action.find("StiffLoop") != std::string::npos) color = ComboSheet::Landing;
+			else if (s.action.find("Jump") != std::string::npos || s.action.find("Dash") != std::string::npos
+				|| s.action.find("Walk") != std::string::npos) color = ComboSheet::Movement;
+			else if (script && Attacks(*script, 0))
+			{
+				const size_t index = static_cast<size_t>(moveFrame - 1);
+				const bool active = index < script->frame_activity_status.size() &&
+					(static_cast<int>(script->frame_activity_status[index]) & 0x0F) == static_cast<int>(FrameActivity::Active);
+				const bool startup = !active && static_cast<int>(index) < Startup(s.action);
+				phase = active ? "Active" : startup ? "Startup" : "Recovery";
+				color = active ? ComboSheet::Active : startup ? ComboSheet::Startup : ComboSheet::Recovery;
+			}
+			if (phase != phaseName) phaseCount = 0;
+			phaseName = phase;
+			std::string text = move + ", " + (phase.empty() ? std::to_string(moveFrame) : phase + " " + std::to_string(++phaseCount));
+			// A dash on the attack's own frame: no dash frames came before it.
+			bool dashAttack = false;
+			for (const Step& step : g_route)
+				dashAttack = dashAttack || (step.dashAttack && step.label.substr(7) == move);
+			if (moveFrame == 1 && phase == "Startup" && dashAttack && !dashed) text = "Dash + " + text;
+			cells.push_back({ text + left, color });
+		}
+		return cells;
+	}
+
+	void KeepColumn(size_t current, const std::string& action, const std::string& kind)
+	{
+		if (g_check || g_mapping || g_columns.size() >= kSheetColumns) return;
+		if (!g_columnKinds.insert(std::to_string(current) + " " + kind).second) return;
+		g_columns.push_back(Column(current, action, kind == "route"));
 	}
 
 	// Numpad text for `waits` frames of the step's filler and then its input. With a lead, the
@@ -514,7 +747,7 @@ namespace
 		// The opponent left hitstun before this press: no press this late can continue the combo.
 		for (int f = g_checkpoint + 1; !firstStep && f <= g_pressFrame; ++f)
 		{
-			if (g_samples[f - 1].valid && g_samples[f].valid && g_samples[f - 1].hitstun > 0 && g_samples[f].hitstun <= 0)
+			if (g_samples[f - 1].valid && g_samples[f].valid && g_samples[f - 1].stunned && !g_samples[f].stunned)
 			{
 				*reason = "combo dropped";
 				return false;
@@ -557,10 +790,10 @@ namespace
 			const Sample& s = g_samples[f];
 			const Sample& previous = g_samples[f - 1];
 			if (!s.valid || !previous.valid) continue;
-			const bool newHit = s.hits > previous.hits || (previous.hitstun <= 0 && s.hitstun > 0);
+			const bool newHit = s.hits > previous.hits || (!previous.stunned && s.stunned);
 			if (!newHit) continue;
 			*hitFrame = f;
-			if (!firstStep && previous.hitstun <= 0)
+			if (!firstStep && !previous.stunned)
 			{
 				*reason = "combo dropped";
 				return false;
@@ -616,7 +849,67 @@ namespace
 		EnterLevel();
 	}
 
-	// The search is over: map the windows of the first route for the rhythm chart.
+	void MapRoute()
+	{
+		g_varying = false;
+		g_mapping = true;
+		g_windows.assign(g_route.size(), {});
+		// The first move is where the chart's clock starts.
+		g_windows[0].push_back({ g_firstRoute[0] + InputFrames(0, g_firstLeads[0]) - 1, -1 });
+		g_mapStep = 1;
+		MapStep();
+	}
+
+	int FirstGap(size_t step, int lead, int lastHit);
+	bool NextTry(bool dropped);
+
+	// Every timing of one step: the earlier steps as in the found route.
+	void VaryStep()
+	{
+		if (g_varyStep >= g_route.size())
+		{
+			g_summary += " Every timing tried: " + std::to_string(g_varyWorks) + " work, "
+				+ std::to_string(g_varyFails) + " do not.";
+			MapRoute();
+			return;
+		}
+		g_chosen.assign(g_firstRoute.begin(), g_firstRoute.begin() + g_varyStep);
+		g_leads.assign(g_firstLeads.begin(), g_firstLeads.begin() + g_varyStep);
+		g_levels.assign(g_varyStep + 1, Level());
+		Level& level = g_levels.back();
+		level.probed = true;
+		level.lastHit = g_firstLastHits[g_varyStep];
+		level.gap = FirstGap(g_varyStep, 0, level.lastHit);
+		g_varyStart = g_trials;
+		EnterLevel();
+	}
+
+	void Variant(const std::string& outcome, bool works)
+	{
+		const Level& level = g_levels[g_varyStep];
+		g_varyCsv << g_varyStep + 1 << ',' << g_route[g_varyStep].label << ',' << level.gap << ',' << level.lead << ','
+			<< outcome << '\n';
+		g_varyCsv.flush();
+		++(works ? g_varyWorks : g_varyFails);
+	}
+
+	// Back to the step being varied, on to its next timing.
+	void NextVariant(bool dropped)
+	{
+		g_levels.resize(g_varyStep + 1);
+		g_chosen.resize(g_varyStep);
+		g_leads.resize(g_varyStep);
+		g_varyStart = g_trials;
+		if (NextTry(dropped))
+		{
+			EnterLevel();
+			return;
+		}
+		++g_varyStep;
+		VaryStep();
+	}
+
+	// The search is over: the other timings if asked for, then the rhythm chart.
 	void SearchDone(const std::string& summary)
 	{
 		g_summary = summary;
@@ -625,12 +918,15 @@ namespace
 			Finish(summary);
 			return;
 		}
-		g_mapping = true;
-		g_windows.assign(g_route.size(), {});
-		// The first move is where the chart's clock starts.
-		g_windows[0].push_back({ g_firstRoute[0] + InputFrames(0, g_firstLeads[0]) - 1, -1 });
-		g_mapStep = 1;
-		MapStep();
+		if (g_vary && g_stopAtFirst && g_route.size() > 1)
+		{
+			g_varying = true;
+			g_varyStep = 1;
+			g_varyWorks = g_varyFails = 0;
+			VaryStep();
+			return;
+		}
+		MapRoute();
 	}
 
 	void RouteFound(int lastWait, int lastLead)
@@ -641,6 +937,8 @@ namespace
 			g_firstRoute.push_back(lastWait);
 			g_firstLeads = g_leads;
 			g_firstLeads.push_back(lastLead);
+			g_firstLastHits.clear();
+			for (const Level& level : g_levels) g_firstLastHits.push_back(level.lastHit);
 		}
 		for (size_t i = 0; i < g_chosen.size(); ++i) g_routesCsv << WaitText(g_chosen[i], g_leads[i]) << ' ';
 		g_routesCsv << WaitText(lastWait, lastLead) << '\n';
@@ -665,8 +963,14 @@ namespace
 		Level& level = g_levels.back();
 		// The first step has nothing before it, so waiting changes nothing.
 		const int lastGap = current == 0 ? 0 : g_maxGap;
+		int limit = lastGap;
+		if (g_varying && current == g_varyStep)
+		{
+			const int most = FirstGap(current, level.lead, level.lastHit) + kVaryWaits;
+			if (most < limit) limit = most;
+		}
 		// Once the combo has dropped before the press, later waits are no use either.
-		if (!dropped && level.gap < lastGap)
+		if (!dropped && level.gap < limit)
 		{
 			++level.gap;
 			return true;
@@ -706,6 +1010,14 @@ namespace
 			}
 			g_levels.pop_back();
 			if (!g_chosen.empty()) { g_chosen.pop_back(); g_leads.pop_back(); }
+
+			// The rest of the combo cannot be finished from the timing under test.
+			if (g_varying && g_levels.size() == g_varyStep + 1)
+			{
+				Variant("works but the combo cannot be finished", false);
+				NextVariant(false);
+				return;
+			}
 
 			// One-route mode: a step followed as soon as it worked carries on from its next wait.
 			// Movement steps too: a later dash can connect when the earliest one does not.
@@ -780,6 +1092,8 @@ namespace
 		else
 		{
 			v.works = Judge(g_route[current], current == 0, &v.reason, &v.action, &v.hit);
+			if (!v.works && !g_mapping && v.reason != "combo dropped" && TooLate(current, v.action))
+				v.reason = "too late";
 			Save(v);
 		}
 		std::string reason = v.reason;
@@ -821,10 +1135,36 @@ namespace
 		}
 
 		const bool last = current + 1 == g_route.size();
+		if (!works && g_phase != Phase::Saved) KeepColumn(current, action, reason);
+		if (g_varying && current == g_varyStep)
+		{
+			if (works && !duplicate && !last)
+			{
+				g_varyStart = g_trials;
+				Descend(level.gap, level.lead, hitFrame);
+				return;
+			}
+			Variant(works && !duplicate ? "combo works" : reason, works);
+			NextVariant(reason == "combo dropped" || reason == "too late");
+			return;
+		}
+		if (g_varying && (works && last))
+		{
+			Variant("combo works", true);
+			NextVariant(false);
+			return;
+		}
+		if (g_varying && g_trials - g_varyStart > kVaryTries)
+		{
+			Variant("not settled", false);
+			NextVariant(false);
+			return;
+		}
 		if (works && !duplicate && g_stopAtFirst)
 		{
 			if (last)
 			{
+				if (g_phase != Phase::Saved) KeepColumn(current, action, "route");
 				RouteFound(level.gap, level.lead);
 				SearchDone("Route found.");
 				return;
@@ -833,7 +1173,7 @@ namespace
 			return;
 		}
 
-		if (NextTry(reason == "combo dropped"))
+		if (NextTry(reason == "combo dropped" || reason == "too late"))
 		{
 			StartTrial();
 			return;
@@ -861,6 +1201,12 @@ namespace
 			return;
 		}
 		if (!LoadRoute()) return;
+		// Parsed once per character; an empty list only means nothing is cut early.
+		if (g_scriptsChar != p1->charIndex || g_scripts.empty())
+		{
+			g_scripts = parse_scr_guarded(GetBbcfBaseAdress(), 1);
+			g_scriptsChar = p1->charIndex;
+		}
 
 		const std::wstring stamp = std::to_wstring(std::time(nullptr)) + L".csv";
 		g_csv.open(Folder() + L"results_" + stamp);
@@ -904,6 +1250,15 @@ namespace
 		g_firstRoute.clear();
 		g_firstLeads.clear();
 		g_mapping = false;
+		g_varying = false;
+		g_columns.clear();
+		g_columnKinds.clear();
+		g_sheetPath = Folder() + L"sheet_" + std::to_wstring(std::time(nullptr)) + L".xlsx";
+		if (g_vary)
+		{
+			g_varyCsv.open(Folder() + L"variations_" + stamp);
+			g_varyCsv << "step,move,wait,dash_ahead,outcome\n";
+		}
 		OpenSaved();
 		g_names.assign(g_route.size(), std::string());
 		g_phase = Phase::WaitingForBase;
@@ -914,9 +1269,13 @@ namespace
 void ComboHunt::OnGameFrame()
 {
 	ComboRhythm::OnGameFrame();
-	// The steps before the savestate are only played here: they go to the trace too.
+	// The steps before the savestate are only played here: the move before the next step
+	// starts in them, and they go to the trace too.
 	if (g_phase == Phase::Positioning && TasManager::Instance().IsPlaybackRunning())
+	{
+		Record(TasManager::Instance().GetCursor());
 		Trace(TasManager::Instance().GetCursor());
+	}
 	if (g_phase != Phase::Running && g_phase != Phase::Probing) return;
 	Record(TasManager::Instance().GetCursor());
 	Trace(TasManager::Instance().GetCursor());
@@ -947,7 +1306,9 @@ void ComboHunt::Update()
 			const size_t current = g_levels.size() - 1;
 			std::string reason, action;
 			int hitFrame = -1;
-			if (Judge(g_route[current], current == 0, &reason, &action, &hitFrame) || reason == "combo dropped")
+			const bool works = Judge(g_route[current], current == 0, &reason, &action, &hitFrame);
+			// The last step plays out, so the spreadsheet shows the whole of it.
+			if ((works && (g_mapping || current + 1 < g_route.size())) || reason == "combo dropped")
 				tas.StopPlayback();
 		}
 		return;
@@ -994,6 +1355,7 @@ void ComboHunt::StartCheck(bool crouching)
 	g_keptTurbo = g_turbo;
 	g_keptReuse = g_reuse;
 	g_keptRecord = g_record;
+	g_keptVary = g_vary;
 	g_check = true;
 	g_maxGap = 40;
 	g_crouching = crouching;
@@ -1002,6 +1364,7 @@ void ComboHunt::StartCheck(bool crouching)
 	g_turbo = false;
 	g_reuse = false;
 	g_record = false;
+	g_vary = false;
 	DeleteFileW((Folder() + L"check_chart.txt").c_str());
 	Start();
 	if (g_phase == Phase::Idle) EndCheck();
@@ -1017,6 +1380,7 @@ void ComboHunt::StartWith(const HuntSettings& settings)
 	g_turbo = settings.turbo;
 	g_reuse = settings.reuse;
 	g_record = settings.record;
+	g_vary = settings.vary;
 	g_turboFailed = false;
 	Start();
 }
@@ -1051,12 +1415,17 @@ void ComboHunt::DrawSection()
 {
 	if (!ImGui::CollapsingHeader("Combo hunt (experimental)")) return;
 
-	ImGui::TextWrapped("Route: BBCF_IM\\ComboHunt\\route.txt. Stand at the start position with P1 facing right.");
+	ImGui::TextWrapped("Stand at the start position with P1 facing right. Results are in BBCF_IM\\ComboHunt.");
 	if (g_phase == Phase::Idle)
 	{
+		LoadCombo();
+		ImGui::InputText("Route", g_combo, sizeof(g_combo));
+		ImGui::TextWrapped("Moves separated by >. dash 2B, sj9 (super jump), j9, j.C, 22C, ~C (follow-up).");
+		if (ImGui::Button("Use the Jin vs Litchi route")) snprintf(g_combo, sizeof(g_combo), "%s", kDefaultCombo);
 		ImGui::SliderInt("Max wait (frames)", &g_maxGap, 5, 120);
 		ImGui::Checkbox("P2 holds crouch", &g_crouching);
 		ImGui::Checkbox("Stop at first full route", &g_stopAtFirst);
+		if (g_stopAtFirst) ImGui::Checkbox("Then try every timing (long)", &g_vary);
 		ImGui::Checkbox("Skip duplicate timings", &g_skipDuplicates);
 		if (ImGui::Checkbox("Turbo (experimental)", &g_turbo)) g_turboFailed = false;
 		ImGui::Checkbox("Reuse saved results", &g_reuse);
@@ -1065,7 +1434,11 @@ void ComboHunt::DrawSection()
 		if (!ComboCopy::IsCopy()) ImGui::Checkbox("Hunt in a second copy", &g_inCopy);
 		if (ImGui::Button("Start hunt"))
 		{
-			if (g_inCopy) ComboCopy::StartHunt({ g_maxGap, g_crouching, g_stopAtFirst, g_skipDuplicates, g_turbo, g_reuse, g_record });
+			if (g_inCopy)
+			{
+				SaveCombo();
+				ComboCopy::StartHunt({ g_maxGap, g_crouching, g_stopAtFirst, g_skipDuplicates, g_turbo, g_reuse, g_record, g_vary });
+			}
 			else Start();
 		}
 		ComboRhythm::DrawButton();
@@ -1080,6 +1453,8 @@ void ComboHunt::DrawSection()
 		}
 		ImGui::Text("Full routes found: %d", g_routes);
 		if (g_mapping) ImGui::Text("Mapping the windows for the rhythm chart...");
+		if (g_varying) ImGui::Text("Every timing of step %d: %d work, %d do not",
+			static_cast<int>(g_varyStep) + 1, g_varyWorks, g_varyFails);
 		ImGui::Text("Step %d of %d, wait %d, dash %d ahead, %d tries so far",
 			static_cast<int>(g_levels.size()), static_cast<int>(g_route.size()),
 			g_levels.empty() ? 0 : g_levels.back().gap, g_levels.empty() ? 0 : g_levels.back().lead, g_trials);

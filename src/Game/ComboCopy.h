@@ -12,7 +12,7 @@ namespace ComboCopy
 	bool IsCopy();
 	// The second copy, once per rendered frame.
 	void OnFrame();
-	// Starts the copy on route.txt with these settings.
+	// Starts the copy on the typed route (combo.txt) with these settings.
 	void StartHunt(const ComboHunt::HuntSettings& settings);
 	// Buttons and status, drawn inside the combo hunt section of this game.
 	void Draw(bool crouching);

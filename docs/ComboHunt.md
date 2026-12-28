@@ -5,19 +5,33 @@ Finds the timing of each step of a combo in training mode.
 1. Training mode: set characters, positions and counter hit. P1 on the left, facing right.
 2. Open the TAS combo editor, open "Combo hunt", press "Start hunt".
 
-The default route is Jin's `6B > 214C, dash, 3C`. Edit `BBCF_IM\ComboHunt\route.txt` to change it.
+Type the route in the panel's "Route" box, moves separated by `>`. It starts filled with Jin's route
+against Litchi:
 
-Dashes are not pressed as motions. A `move` step written `Dash`, `656` or `66` (backdash:
-`BackDash`, `454`, `44`) followed by a `hit` step becomes one input: the attack with the dash flag
-forced on its own frame, such as `3Csp` (Technical) or `3Cap` (Stylish), `spap` for a backdash. The
-dash step's held direction is used while waiting.
+`6B > j.214C > dash 2B > 5C > sj9 > j.C > j.2C > j9 > j.2C > j.C > j.D > dash 22C > 6B > j.214C > dash 3C > 214B > ~C`
 
-The same frame is tried first, for every wait. If none works, the dash is pressed 1 frame before the
-attack, then 2, up to 8, with the attack step's held direction in between. `dash_lead` in the results
-is that number; `34+dash3` means wait 34, dash 3 frames before the attack. The down-direction rules of the Dash Button do
-not apply to the hunt, so by hand a crouching dash attack needs Dash pressed before going down.
-While a hunt runs, P1 has the Dash Button with or without the "Add Dash Button" setting. To do the
-combo yourself, turn the setting on. `sp` can be typed in TAS commands, like `ap`.
+- `dash X`, `bdash X`: an attack with a forward dash or backdash.
+- `sj7`-`sj9`: super jump. `j7`-`j9` or `jc` (= `j9`): jump.
+- `j.` is dropped from the input. `22X` is pressed as 2, 5, 2X. `~C` is a follow-up button.
+
+The box is saved to `BBCF_IM\ComboHunt\combo.txt`. `route.txt` is no longer read.
+
+A dash attack is one input: the attack with the dash flag forced on its own frame (the down-direction
+rules of the Dash Button do not apply to the hunt). The same frame is tried first, for every wait. If
+none works, the dash is pressed 1 frame before the attack, then 2, up to 8, holding 6 in between.
+`dash_lead` in the results is that number; `34+dash3` means wait 34, dash 3 frames before the attack.
+While a hunt runs, P1 has the Dash Button with or without the "Add Dash Button" setting. `sp` can be
+typed in TAS commands, like `ap`.
+
+"Then try every timing": after a route is found, each step is delayed by 0 to 10 frames (and, for a
+dash attack, the dash moved up to 8 frames ahead), with the earlier steps as in the route. Each timing
+that works is followed until the combo is finished or cannot be. Results: `variations_<time>.csv`.
+A timing that takes more than 400 tries to settle is marked "not settled". It is a long run.
+
+`sheet_<time>.xlsx` shows frame by frame the route found and one column for each kind of dead end,
+colored: startup green, active red, hitstop gray, recovery blue, landing magenta, movement light blue.
+It is written when the hunt ends or is stopped. Tries taken from saved results give no columns. The
+phases come from the move's script; a move that jumps inside its script may be labelled wrongly.
 
 Results: `BBCF_IM\ComboHunt\results_<time>.csv`, one row per try.
 
@@ -34,7 +48,13 @@ Also with the box ticked, a step after a hit is first pressed on the frame that 
 presses are not tried.
 
 A step's waits end early once the opponent leaves hitstun before the press ("combo dropped"): a later
-press cannot continue the combo.
+press cannot continue the combo. A frozen opponent (`CmnActFreeze`) counts as in hitstun.
+
+They also end when even the move's first possible active frame, read from the game's own scripts,
+comes after the opponent leaves hitstun ("too late"). Whether it became active does not matter, so a
+proximity move that stayed out of range while there was still time keeps being tried. This cut is not
+made while an earlier move could still hit (and so extend the hitstun), or when the move has no
+active frames in its own script (projectiles).
 
 With the box ticked, a movement step (dash) is first probed by repeating its input, to find the
 earliest frame it can happen; testing starts just before that.
@@ -78,7 +98,7 @@ The panel says whether the two `check_chart.txt` files are identical. The copy's
 Only positions, characters, stage, counter hit and the dummy's crouch are carried over. Health,
 Heat and character-specific state (Litchi's staff) are training defaults.
 
-"Hunt in a second copy" makes "Start hunt" run your `route.txt`, with your settings, in one visible
+"Hunt in a second copy" makes "Start hunt" run your route, with your settings, in one visible
 copy. Its results, routes and chart are in `BBCF_IM\ComboHunt\copy\`. "Close second copy" (shown
 while it runs) ends it; rows already written stay. It also ends when this game closes.
 
