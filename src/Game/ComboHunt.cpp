@@ -936,7 +936,9 @@ namespace
 	{
 		*hitFrame = -1;
 		action->clear();
-		const Sample& before = g_samples[g_pressFrame];
+		// An attack can already show on the frame of its press (seen with j.C out of a jump).
+		const int from = step.mustHit && g_pressFrame > 0 ? g_pressFrame - 1 : g_pressFrame;
+		const Sample& before = g_samples[from];
 		if (!before.valid)
 		{
 			*reason = "no data";
@@ -953,9 +955,11 @@ namespace
 		}
 
 		int started = -1;
-		for (int f = g_pressFrame + 1; f < static_cast<int>(g_samples.size()); ++f)
+		for (int f = from + 1; f < static_cast<int>(g_samples.size()); ++f)
 		{
 			const Sample& s = g_samples[f];
+			// Common actions (the parts of a jump, landing, standing) are never an attack.
+			if (step.mustHit && s.action.compare(0, 6, "CmnAct") == 0) continue;
 			// Falling back to neutral is the previous move ending, not this one coming out.
 			if (!s.valid || s.action == before.action || s.action.find("_NEUTRAL") != std::string::npos) continue;
 			// Nor is landing or standing up again.
