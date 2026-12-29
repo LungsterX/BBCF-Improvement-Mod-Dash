@@ -3799,7 +3799,9 @@ Combo time,Combo time,Tiempo de combo
 hitstun gone,hitstun gone,sin hitstun
 no decay yet,no decay yet,sin decaimiento todavía
 hitstun -%d f,hitstun -%d f,hitstun -%d f
-"How long the combo has gone on. Past each mark every hit's hitstun is shorter (2, 5, then 10 frames); at the last one the combo can no longer continue.","How long the combo has gone on. Past each mark every hit's hitstun is shorter (2, 5, then 10 frames); at the last one the combo can no longer continue.","Cuánto lleva el combo. Pasada cada marca, el hitstun de cada golpe es más corto (2, 5 y después 10 frames); en la última el combo ya no puede seguir."
+Next hitstun decay in %d f (-%d f),Next hitstun decay in %d f (-%d f),Próximo decaimiento de hitstun en %d f (-%d f)
+Combo ends in %d f,Combo ends in %d f,El combo termina en %d f
+"The fill shows elapsed combo time, not remaining hitstun. Past each mark every hit's hitstun is shorter (2, 5, then 10 frames); at the last one the combo can no longer continue.","The fill shows elapsed combo time, not remaining hitstun. Past each mark every hit's hitstun is shorter (2, 5, then 10 frames); at the last one the combo can no longer continue.","El relleno muestra el tiempo transcurrido del combo, no el hitstun restante. Pasada cada marca, el hitstun de cada golpe es más corto (2, 5 y después 10 frames); en la última el combo ya no puede seguir."
 Starter,Starter,Inicio
 "The game's rating of the hit that started the combo (short, normal or long).","The game's rating of the hit that started the combo (short, normal or long).","Cómo calificó el juego al golpe que empezó el combo (corto, normal o largo)."
 Short,Short,Corto

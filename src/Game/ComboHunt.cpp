@@ -21,6 +21,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace
@@ -52,6 +53,19 @@ namespace
 	{
 		bool valid = false;
 		std::string action;
+		struct CharacterState
+		{
+			int x, y, facing, spriteFrame, actionTime, hitstop, hitstun, hits;
+			std::string action, sprite;
+
+			bool operator<(const CharacterState& other) const
+			{
+				return std::tie(x, y, facing, action, sprite, spriteFrame, actionTime, hitstop, hitstun, hits)
+					< std::tie(other.x, other.y, other.facing, other.action, other.sprite, other.spriteFrame,
+						other.actionTime, other.hitstop, other.hitstun, other.hits);
+			}
+		};
+		CharacterState p1, p2;
 		int hitstun = 0;
 		int hits = 0;
 		bool stunned = false;   // the opponent cannot act: hitstun left, or frozen
@@ -66,7 +80,8 @@ namespace
 		size_t follow = 0;
 		bool probed = false;        // movement step: the earliest moment has been looked for
 		int lastHit = -1;           // frame the latest earlier step hit on
-		std::map<std::pair<int, int>, int> hits;    // hit frame, lead -> first wait that gave it
+		std::map<std::tuple<int, int, Sample::CharacterState, Sample::CharacterState>, int> hits;
+		// hit frame, lead, and observed state -> first wait that gave it
 		int ok = 0;                 // timings that worked, duplicates included
 		std::map<std::pair<int, int>, int> hitAt;   // gap, lead -> hit frame
 		// Attack after an attack, seen by playing on without pressing anything.
@@ -122,7 +137,7 @@ namespace
 	bool g_turbo = false;
 	bool g_turboFailed = false;
 	bool g_inCopy = false;          // "Start hunt" runs the route in a second copy of the game
-	bool g_skipDuplicates = true;
+	bool g_skipDuplicates = false;
 	std::vector<std::string> g_names;   // the move each step produced the last time it worked
 
 	bool g_reuse = false;
@@ -606,6 +621,15 @@ namespace
 		s.hits = p2->hitCount;
 		// A frozen opponent (j.D) stays caught after the hitstun counter has run out.
 		s.stunned = s.hitstun > 0 || ActionName(p2->currentAction).find("CmnActFreeze") != std::string::npos;
+		auto observe = [](const CharData* c)
+		{
+			return Sample::CharacterState{
+				c->position_x, c->position_y, c->facingLeft, c->frameCounterCurrentSprite, c->actionTime,
+				c->hitstop, c->hitstun, c->hitCount, ActionName(c->currentAction), ActionName(c->currentSprite)
+			};
+		};
+		s.p1 = observe(p1);
+		s.p2 = observe(p2);
 	}
 
 	const scrState* Script(const std::string& action)
@@ -1576,12 +1600,15 @@ namespace
 			level.hitAt[{ level.gap, level.lead }] = hitFrame;
 		}
 
-		// A wait that hits on the same frame as an earlier one leaves the same situation behind,
-		// so the later steps are not searched again for it.
+		// Keep separate timings by default: equal hit frames do not prove equal spacing or state.
+		// Optional deduplication only groups identical observable states at the hit frame.
 		bool duplicate = false;
-		if (works && !g_mapping && g_skipDuplicates && g_route[current].mustHit && current + 1 < g_route.size())
+		if (works && !g_mapping && g_skipDuplicates && g_route[current].mustHit && current + 1 < g_route.size()
+			&& hitFrame >= 0 && hitFrame < static_cast<int>(g_samples.size())
+			&& g_samples[hitFrame].valid)
 		{
-			const auto seen = level.hits.emplace(std::make_pair(hitFrame, level.lead), level.gap);
+			const Sample& hit = g_samples[hitFrame];
+			const auto seen = level.hits.emplace(std::make_tuple(hitFrame, level.lead, hit.p1, hit.p2), level.gap);
 			duplicate = !seen.second;
 			if (duplicate) reason = "same as wait " + std::to_string(seen.first->second);
 		}
@@ -1916,7 +1943,7 @@ void ComboHunt::DrawSection()
 		ImGui::Checkbox("P2 holds crouch", &g_crouching);
 		ImGui::Checkbox("Stop at first full route", &g_stopAtFirst);
 		if (g_stopAtFirst) ImGui::Checkbox("Then try every timing (long)", &g_vary);
-		ImGui::Checkbox("Skip duplicate timings", &g_skipDuplicates);
+		ImGui::Checkbox("Skip equivalent observed states (approximate)", &g_skipDuplicates);
 		if (ImGui::Checkbox("Turbo (experimental)", &g_turbo)) g_turboFailed = false;
 		ImGui::Checkbox("Reuse saved results", &g_reuse);
 		if (ImGui::Button("Clear saved results")) ClearSaved();

@@ -59,8 +59,11 @@ active frames in its own script (projectiles).
 With the box ticked, a movement step (dash) is first probed by repeating its input, to find the
 earliest frame it can happen; testing starts just before that.
 
-"Skip duplicate timings": waits of a step that hit on the same frame are treated as one situation,
-so later steps are searched once for them. This is an assumption; untick it to search each.
+"Skip equivalent observed states (approximate)": off by default, so every distinct timing stays
+available for later steps to test. When enabled, waits are treated as duplicates only if they hit on
+the same frame with the same dash lead and the same recorded positions, facing, actions, sprites,
+frame counters, action times, hitstop, hitstun and hit counts for both players. Unread game state can
+still differ, so leave it off when completeness matters.
 
 With the box ticked, "the frame that hit lands" means the attack's press, so an earlier dash can be
 pressed during the hit stop.
@@ -99,7 +102,11 @@ assumed to leave the same situation. Dash steps are mapped with the route's dash
 
 "Rhythm practice" (in the Combo hunt panel; it leaves TAS mode) plays the chart. Jumps and dashes use
 the "Move" lane. A motion is one note, timed on its button. The number is how many frames early (-) or
-late (+) the press was; the color is what the game then did, and later notes move with you.
+late (+) the press was; the color is what the game then did, and later notes move with you. The watcher
+keeps the route alive while the opponent is in hitstun or `CmnActFreeze`, even if the hitstun counter
+reaches zero during Freeze. It waits for the game to leave that state rather than estimating Freeze's
+remaining frames from the hitstun counter; an attack already started can still connect as the opponent
+recovers.
 
 | Color | Meaning |
 |---|---|
@@ -118,7 +125,8 @@ one frame later works.
 timing, press frame, hit frame and slack. Slack is how many timings of that move connect after the same
 earlier ones; "Tightest slack" is the smallest in the route, so sort it largest first for the most
 forgiving routes. To get every route, untick "Stop at first full route"; otherwise there is one row and
-slack reads "not swept". "Skip duplicate timings" lists one of the timings that connect on the same frame.
+slack reads "not swept". With "Skip equivalent observed states" enabled, only one of a set of
+identical observed outcomes is followed.
 
 To see routes frame by frame, type their numbers in "Route numbers to draw" (up to 50), start from the
 same position as the hunt and press "Draw these routes": each becomes a column of `drawn_<time>.xlsx`.

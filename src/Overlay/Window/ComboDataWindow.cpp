@@ -82,6 +82,13 @@ namespace
 		return 0;
 	}
 
+	const DecayStep* NextDecay(int comboTime)
+	{
+		for (const DecayStep& step : kDecay)
+			if (comboTime <= step.from) return &step;
+		return nullptr;
+	}
+
 	// A small stat: a faint label over a big value, the explanation on hover.
 	void Stat(const char* id, const char* label, const std::string& value, ImU32 colour, float width, const char* tip)
 	{
@@ -173,6 +180,17 @@ void ComboDataWindow::DrawMainSection() {
 		ImGui::Dummy(ImVec2(w, h + ImGui::GetTextLineHeight() + 6.0f * em));
 		if (ImGui::IsMouseHoveringRect(p, ImVec2(p.x + w, p.y + h + ImGui::GetTextLineHeight() + 6.0f * em)))
 			ImGui::SetTooltip("%s", L("How long the combo has gone on. Past each mark every hit's hitstun is shorter (2, 5, then 10 frames); at the last one the combo can no longer continue.").c_str());
+		if (live)
+		{
+			if (const DecayStep* next = NextDecay(t))
+			{
+				const int frames = next->from + 1 - t;
+				const std::string remaining = next->frames == 0
+					? FormatText(L("Combo ends in %d f").c_str(), frames)
+					: FormatText(L("Next hitstun decay in %d f (-%d f)").c_str(), frames, next->frames);
+				ImGui::TextDisabled("%s", remaining.c_str());
+			}
+		}
 	}
 
 	// The numbers, in a grid of three.

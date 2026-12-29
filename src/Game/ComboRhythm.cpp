@@ -348,12 +348,14 @@ namespace
 			}
 		}
 		if (note.kind == 'A' && note.started && newHit) { Resolve(frame, g_clock + 1); return; }
-		if (g_next > 0 && dropped)
+		const bool attackInFlight = note.kind == 'A' && note.started;
+		if (g_next > 0 && dropped && !attackInFlight)
 		{
 			Say(note, kRed, "combo dropped");
 			Stop(frame);
 		}
-		else if (g_clock > note.press + g_shift + kGiveUp && !(note.started && note.kind == 'A' && g_clock < note.press + g_shift + 3 * kGiveUp))
+		else if (!stunned && g_clock > note.press + g_shift + kGiveUp
+			&& !(attackInFlight && g_clock < note.press + g_shift + 3 * kGiveUp))
 		{
 			Say(note, kRed, note.started ? "missed" : "did not come out");
 			Stop(frame);
@@ -396,8 +398,10 @@ void ComboRhythm::OnGameFrame()
 	CharData* p2 = g_interfaces.player2.GetData();
 	if (!p1 || !p2) return;
 	const std::string action(p1->currentAction, strnlen(p1->currentAction, sizeof(p1->currentAction)));
-	const bool stunned = p2->hitstun > 0
-		|| std::string(p2->currentAction, strnlen(p2->currentAction, sizeof(p2->currentAction))).find("CmnActFreeze") != std::string::npos;
+	const std::string defenderAction(p2->currentAction, strnlen(p2->currentAction, sizeof(p2->currentAction)));
+	// Freeze remains a lockout even after the hitstun counter reaches zero. Observe its exit
+	// directly instead of estimating remaining frames from the hitstun value.
+	const bool stunned = p2->hitstun > 0 || defenderAction == "CmnActFreeze";
 
 	g_raw = GetLastObservedBattleInputPacked(0);
 	if (g_over)
