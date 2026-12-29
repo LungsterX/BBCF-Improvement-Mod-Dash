@@ -135,6 +135,7 @@ namespace
 	int g_routes = 0;
 	std::ofstream g_routesCsv;
 	bool g_turbo = false;
+	bool g_turboWatch = true;
 	bool g_turboFailed = false;
 	bool g_inCopy = false;          // "Start hunt" runs the route in a second copy of the game
 	bool g_skipDuplicates = false;
@@ -192,7 +193,7 @@ namespace
 	// The check run uses its own settings and chart; the user's settings come back after it.
 	bool g_check = false;
 	int g_keptMaxGap = 40;
-	bool g_keptCrouching = false, g_keptStopAtFirst = true, g_keptSkip = true, g_keptTurbo = false, g_keptReuse = false;
+	bool g_keptCrouching = false, g_keptStopAtFirst = true, g_keptSkip = true, g_keptTurbo = false, g_keptTurboWatch = true, g_keptReuse = false;
 	bool g_keptRecord = false;
 	bool g_keptVary = false;
 
@@ -205,6 +206,7 @@ namespace
 		g_stopAtFirst = g_keptStopAtFirst;
 		g_skipDuplicates = g_keptSkip;
 		g_turbo = g_keptTurbo;
+		g_turboWatch = g_keptTurboWatch;
 		g_reuse = g_keptReuse;
 		g_record = g_keptRecord;
 		g_vary = g_keptVary;
@@ -356,7 +358,7 @@ namespace
 		const CharData* p2 = g_interfaces.player2.GetData();
 		std::ostringstream setup;
 		setup << p1->charIndex << ' ' << p2->charIndex << ' ' << p1->position_x << ' ' << p1->position_y << ' '
-			<< p2->position_x << ' ' << p2->position_y << ' ' << g_crouching << ' ' << g_turbo << ' ' << __DATE__ << __TIME__;
+			<< p2->position_x << ' ' << p2->position_y << ' ' << g_crouching << ' ' << g_turbo << ' ' << g_turboWatch << ' ' << __DATE__ << __TIME__;
 		return "saved_" + std::to_string(std::hash<std::string>()(setup.str())) + ".tsv";
 	}
 
@@ -1870,6 +1872,7 @@ void ComboHunt::StartCheck(bool crouching)
 	g_keptStopAtFirst = g_stopAtFirst;
 	g_keptSkip = g_skipDuplicates;
 	g_keptTurbo = g_turbo;
+	g_keptTurboWatch = g_turboWatch;
 	g_keptReuse = g_reuse;
 	g_keptRecord = g_record;
 	g_keptVary = g_vary;
@@ -1895,6 +1898,7 @@ void ComboHunt::StartWith(const HuntSettings& settings)
 	g_stopAtFirst = settings.stopAtFirst;
 	g_skipDuplicates = settings.skipDuplicates;
 	g_turbo = settings.turbo;
+	g_turboWatch = settings.turboWatch;
 	g_reuse = settings.reuse;
 	g_record = settings.record;
 	g_vary = settings.vary;
@@ -1915,7 +1919,8 @@ const std::string& ComboHunt::GetStatus()
 int ComboHunt::TurboBudgetMs()
 {
 	const bool playing = g_phase == Phase::Positioning || g_phase == Phase::Probing || g_phase == Phase::Running;
-	return g_turbo && !g_turboFailed && playing && TasManager::Instance().IsPlaybackRunning() ? 12 : 0;
+	const bool watching = g_phase == Phase::Watching && g_turboWatch;
+	return g_turbo && !g_turboFailed && (playing || watching) && TasManager::Instance().IsPlaybackRunning() ? 12 : 0;
 }
 
 void ComboHunt::TurboFailed()
@@ -1945,6 +1950,14 @@ void ComboHunt::DrawSection()
 		if (g_stopAtFirst) ImGui::Checkbox("Then try every timing (long)", &g_vary);
 		ImGui::Checkbox("Skip equivalent observed states (approximate)", &g_skipDuplicates);
 		if (ImGui::Checkbox("Turbo (experimental)", &g_turbo)) g_turboFailed = false;
+		if (g_turbo)
+		{
+			ImGui::Indent();
+			ImGui::Checkbox("Turbo during watch phases", &g_turboWatch);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Fast-forward the hitstop and recovery observation too. Turn off to watch those phases at normal speed.");
+			ImGui::Unindent();
+		}
 		ImGui::Checkbox("Reuse saved results", &g_reuse);
 		if (ImGui::Button("Clear saved results")) ClearSaved();
 		ImGui::Checkbox("Record frames (trace_<time>.csv)", &g_record);
@@ -1954,7 +1967,7 @@ void ComboHunt::DrawSection()
 			if (g_inCopy)
 			{
 				SaveCombo();
-				ComboCopy::StartHunt({ g_maxGap, g_crouching, g_stopAtFirst, g_skipDuplicates, g_turbo, g_reuse, g_record, g_vary });
+				ComboCopy::StartHunt({ g_maxGap, g_crouching, g_stopAtFirst, g_skipDuplicates, g_turbo, g_turboWatch, g_reuse, g_record, g_vary });
 			}
 			else Start();
 		}

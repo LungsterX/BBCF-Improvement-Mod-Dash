@@ -31,7 +31,7 @@ namespace
 		int p1Char = -1, p2Char = -1, stage = -1, counterHit = 0, crouch = 0;
 		int p1x = 0, p1y = 0, p2x = 0, p2y = 0;
 		// 0 = the check route; 1 = the user's route with the settings below.
-		int hunt = 0, maxGap = 40, stopAtFirst = 1, skipDuplicates = 1, turbo = 0, reuse = 0, record = 0, vary = 0;
+		int hunt = 0, maxGap = 40, stopAtFirst = 1, skipDuplicates = 1, turbo = 0, turboWatch = 1, reuse = 0, record = 0, vary = 0;
 	};
 
 	std::wstring File(const wchar_t* name)
@@ -105,9 +105,9 @@ namespace
 				<< p1->position_x << ' ' << p1->position_y << ' ' << p2->position_x << ' ' << p2->position_y;
 			if (hunt)
 				out << " 1 " << hunt->maxGap << ' ' << hunt->stopAtFirst << ' ' << hunt->skipDuplicates << ' '
-					<< hunt->turbo << ' ' << hunt->reuse << ' ' << hunt->record << ' ' << hunt->vary;
+					<< hunt->turbo << ' ' << hunt->turboWatch << ' ' << hunt->reuse << ' ' << hunt->record << ' ' << hunt->vary;
 			else
-				out << " 0 40 1 1 0 0 0 0";
+				out << " 0 40 1 1 0 1 0 0 0";
 			out << '\n';
 			if (!out)
 			{
@@ -224,7 +224,7 @@ void ComboCopy::OnFrame()
 		std::istringstream in(ReadAll(File(L"copy_job.txt")));
 		if (!(in >> g_job.p1Char >> g_job.p2Char >> g_job.stage >> g_job.counterHit >> g_job.crouch
 			>> g_job.p1x >> g_job.p1y >> g_job.p2x >> g_job.p2y
-			>> g_job.hunt >> g_job.maxGap >> g_job.stopAtFirst >> g_job.skipDuplicates >> g_job.turbo >> g_job.reuse >> g_job.record >> g_job.vary))
+			>> g_job.hunt >> g_job.maxGap >> g_job.stopAtFirst >> g_job.skipDuplicates >> g_job.turbo >> g_job.turboWatch >> g_job.reuse >> g_job.record >> g_job.vary))
 		{
 			Next(Stage::Done, "Failed: could not read copy_job.txt.");
 			return;
@@ -292,7 +292,8 @@ void ComboCopy::OnFrame()
 		if (g_frames < 30) return;
 		if (g_job.hunt)
 			ComboHunt::StartWith({ g_job.maxGap, g_job.crouch != 0, g_job.stopAtFirst != 0,
-				g_job.skipDuplicates != 0, g_job.turbo != 0, g_job.reuse != 0, g_job.record != 0, g_job.vary != 0 });
+				g_job.skipDuplicates != 0, g_job.turbo != 0, g_job.turboWatch != 0,
+				g_job.reuse != 0, g_job.record != 0, g_job.vary != 0 });
 		else
 			ComboHunt::StartCheck(g_job.crouch != 0);
 		if (!ComboHunt::IsRunning()) { Next(Stage::Done, "Failed: " + ComboHunt::GetStatus() + " " + g_placed); return; }

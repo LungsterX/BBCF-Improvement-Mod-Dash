@@ -74,14 +74,15 @@ hit count. A `#run` line before the frames gives the input played after frame `f
 notation. It is off by default; a long hunt makes a large file. Tries taken from saved results are not
 played, so they have no frames: untick "Reuse saved results" to record them.
 
-"Turbo" runs extra game ticks while a try plays. Check that a turbo run gives the same rows as a
-normal one before trusting it.
+"Turbo" runs extra game ticks while a try plays. "Turbo during watch phases" is on by default and
+fast-forwards the observation-only hitstop/recovery watch too; turn it off to watch those frames at
+normal speed. Check that a turbo run gives the same rows as a normal one before trusting it.
 
 Tries start from a savestate taken after the chosen steps, and end as soon as they succeed.
 
 "Reuse saved results": tries already made with the same characters, positions, dummy stance, turbo
-setting, earlier moves and build are not played again. Counter hit is not detected: clear the saved
-results after changing it.
+and watch-phase settings, earlier moves and build are not played again. Counter hit is not detected:
+clear the saved results after changing it.
 
 ## Which frames are tried
 
